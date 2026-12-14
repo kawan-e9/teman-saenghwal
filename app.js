@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v1.4 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v1.5 — 생활, kehidupan sehari-hari.
    Berita sekitar wilayah manual (bawaan Daeso/Eumseong/Geumwang) atau
    mengikuti GPS pengguna: reverse geocoding tanpa kunci menentukan kota dan
    negara, edisi serta bahasa berita mengikuti negara itu (Korea, Jepang,
@@ -9,13 +9,15 @@
    per satu begitu judulnya jadi: Google gtx -> MyMemory -> Lingva ->
    LibreTranslate publik, cache lokal, fallback kamus kata kunci.
    Klik kartu membuka lembar baca "Intinya" di dalam aplikasi.
+   Kategori nasional Visa E-9 & Orang Asing dan PMI di Korea tidak terikat
+   wilayah GPS/manual: feed-nya sendiri, tampil juga di tab Semua.
    Kategori Peringatan Darurat memantau berita peringatan resmi wilayah dan
    menampilkannya menonjol, plus notifikasi browser bila diizinkan saat
    aplikasi terbuka. Ini TIDAK menggantikan Cell Broadcast pemerintah yang
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '1.4';
+  var APP_VERSION = '1.5';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
@@ -161,6 +163,11 @@
     return regions[1];
   }
   function regionLabel(id) { return regionById(id).label; }
+  /* Berita nasional (visa/PMI) berlabel wilayahnya sendiri, bukan wilayah
+     GPS/manual yang sedang aktif. */
+  function itemRegionLabel(it) {
+    return it.regionLabel || (it.region === 'nasional' ? 'Korea · nasional' : regionLabel(it.region));
+  }
   /* Inti nama lokal untuk deteksi di judul: 대소읍 -> 대소, 음성군 -> 음성,
      千代田区 -> 千代田, 東京都 -> 東京, Ansan-si -> Ansan. */
   function coreLocal(local) {
@@ -192,13 +199,37 @@
         query: r2.local + ' ' + p.safety + ' when:7d' },
       { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label,
         query: r2.local + ' ' + p.civil + ' when:7d' }
-    ];
+    ].concat(NATIONAL_FEEDS);
   }
+  /* Feed nasional untuk pekerja migran: tidak terikat wilayah GPS/manual,
+     edisi dan bahasa sumbernya tetap walau pengguna sedang di Jepang.
+     Visa E-9/E-7 dan pekerja asing resmi di Korea (terutama manufaktur,
+     juga kunjungan kerja umum), jendela 14 hari karena berita kebijakan
+     tidak terbit tiap hari. PMI di Korea dari dua arah: media Korea
+     berbahasa Korea (diterjemahkan) dan media Indonesia edisi Indonesia
+     (judulnya sudah Bahasa Indonesia, tidak diterjemahkan). */
+  var EDITION_KR = { hl: 'ko', gl: 'KR', ceid: 'KR:ko' };
+  var EDITION_ID = { hl: 'id', gl: 'ID', ceid: 'ID:id' };
+  var NATIONAL_FEEDS = [
+    { id: 'visa', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
+      cat: 'visa', lang: 'ko', edition: EDITION_KR,
+      label: 'Visa E-9 & Orang Asing',
+      query: '(고용허가제 OR "E-9 비자" OR "E-7 비자" OR 외국인력 OR 방문취업 OR 외국인 근로자 제조업) when:14d' },
+    { id: 'pmi-ko', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
+      cat: 'pmi', lang: 'ko', edition: EDITION_KR,
+      label: 'PMI di Korea (media Korea)',
+      query: '(인도네시아 근로자 한국 OR 인도네시아 이주노동자 OR 인도네시아 외국인 근로자) when:14d' },
+    { id: 'pmi-id', region: 'nasional', regionLabel: 'Indonesia–Korea', national: true,
+      cat: 'pmi', lang: 'id', edition: EDITION_ID,
+      label: 'PMI di Korea (media Indonesia)',
+      query: '(pekerja migran Indonesia Korea OR PMI Korea Selatan OR pekerja migran Korea Selatan) when:14d' }
+  ];
   var FEEDS = buildFeeds();
   var CAT_LABEL = {
     darurat: 'Peringatan darurat',
     keselamatan: 'Kebakaran & keselamatan', lokal: 'Berita lokal', cuaca: 'Cuaca & peringatan',
-    acara: 'Acara', jalan: 'Jalan & transit', sipil: 'Sipil'
+    acara: 'Acara', jalan: 'Jalan & transit', sipil: 'Sipil',
+    visa: 'Visa E-9 & Orang Asing', pmi: 'PMI di Korea'
   };
 
   /* Kamus istilah lokal: deteksi kategori + ringkasan Indonesia yang jujur.
@@ -211,7 +242,8 @@
     ['대피', 'evakuasi', 'keselamatan'], ['경찰', 'polisi', 'keselamatan'],
     ['지게차', 'forklift', 'keselamatan'], ['공장', 'pabrik', 'lokal'],
     ['날씨', 'cuaca', 'cuaca'], ['한파', 'gelombang dingin', 'cuaca'],
-    ['폭설', 'salju lebat', 'cuaca'], ['눈', 'salju', 'cuaca'], ['비', 'hujan', 'cuaca'],
+    ['폭설', 'salju lebat', 'cuaca'], ['눈', 'salju', 'cuaca'],
+    ['비 예보', 'hujan', 'cuaca'], ['비 소식', 'hujan', 'cuaca'], /* bukan '비' saja: 비자 = visa */
     ['기온', 'suhu udara', 'cuaca'], ['주의보', 'peringatan cuaca', 'cuaca'],
     ['경보', 'peringatan serius', 'cuaca'], ['미세먼지', 'debu halus', 'cuaca'],
     ['행사', 'acara', 'acara'], ['축제', 'festival', 'acara'], ['공연', 'pertunjukan', 'acara'],
@@ -224,6 +256,17 @@
     ['개장', 'pembukaan', 'lokal'], ['오픈', 'pembukaan', 'lokal'],
     ['주택', 'rumah', 'lokal'], ['아파트', 'apartemen', 'lokal'],
     ['시장', 'pasar', 'lokal'], ['학교', 'sekolah', 'lokal'], ['병원', 'rumah sakit', 'lokal'],
+    /* Istilah pekerja asing / PMI untuk kategori nasional. */
+    ['인도네시아 이주노동자', 'pekerja migran Indonesia', 'pmi'],
+    ['인도네시아 근로자', 'pekerja Indonesia', 'pmi'],
+    ['pekerja migran Indonesia', 'pekerja migran Indonesia', 'pmi'],
+    ['PMI Korea', 'PMI di Korea', 'pmi'],
+    ['고용허가제', 'sistem izin kerja (EPS)', 'visa'],
+    ['외국인 근로자', 'pekerja asing', 'visa'], ['외국인력', 'tenaga kerja asing', 'visa'],
+    ['방문취업', 'visa kunjungan kerja (H-2)', 'visa'],
+    ['이주노동자', 'pekerja migran', 'visa'],
+    ['E-9', 'visa E-9', 'visa'], ['E-7', 'visa E-7', 'visa'],
+    ['제조업', 'manufaktur', 'lokal'],
     /* Istilah Jepang untuk mode lokasi di Jepang. */
     ['火災', 'kebakaran', 'keselamatan'], ['消防', 'pemadam kebakaran', 'keselamatan'],
     ['事故', 'kecelakaan', 'keselamatan'], ['死亡', 'meninggal dunia', 'keselamatan'],
@@ -240,7 +283,7 @@
     ['住宅', 'rumah', 'lokal'], ['市場', 'pasar', 'lokal'], ['学校', 'sekolah', 'lokal'],
     ['病院', 'rumah sakit', 'lokal'], ['電車', 'kereta', 'jalan'], ['駅', 'stasiun', 'jalan']
   ];
-  var CAT_PRIORITY = ['darurat', 'keselamatan', 'cuaca', 'jalan', 'acara', 'sipil', 'lokal'];
+  var CAT_PRIORITY = ['darurat', 'keselamatan', 'pmi', 'visa', 'cuaca', 'jalan', 'acara', 'sipil', 'lokal'];
 
   var state = { items: [], region: 'semua', cat: 'semua', updatedAt: null, fromCache: false, feedLog: [] };
   var els = {};
@@ -254,7 +297,7 @@
    'reader', 'reader-backdrop', 'reader-close', 'reader-tags', 'reader-title', 'reader-original',
    'reader-meta', 'reader-summary', 'reader-inti', 'reader-article', 'reader-article-status',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
-   'reader-desc-status', 'reader-source', 'reader-google']
+   'reader-desc-status', 'reader-source', 'reader-google', 'app-version']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -281,8 +324,10 @@
       return r;
     }, function (e) { if (t) clearTimeout(t); throw e; });
   }
-  function feedUrl(query) {
-    var p = activeProfile();
+  function feedUrl(query, feed) {
+    /* Feed nasional memakai edisinya sendiri (Korea/Indonesia) walau
+       wilayah aktif sedang di negara lain. */
+    var p = (feed && feed.edition) || activeProfile();
     return 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) +
       '&hl=' + encodeURIComponent(p.hl) + '&gl=' + encodeURIComponent(p.gl) +
       '&ceid=' + encodeURIComponent(p.ceid);
@@ -304,7 +349,7 @@
     return out.filter(Boolean);
   }
   function fetchFeed(feed) {
-    var rss = feedUrl(feed.query);
+    var rss = feedUrl(feed.query, feed);
     var attempts = [
       { name: 'rss2json', run: function () {
           return timeoutFetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(rss))
@@ -369,9 +414,9 @@
     return false;
   }
   function detectKeywords(text) {
-    var found = [], cats = {};
+    var found = [], cats = {}, lower = text.toLowerCase();
     KEYWORDS.forEach(function (k) {
-      if (text.indexOf(k[0]) >= 0 && found.indexOf(k[1]) < 0) { found.push(k[1]); cats[k[2]] = true; }
+      if (lower.indexOf(k[0].toLowerCase()) >= 0 && found.indexOf(k[1]) < 0) { found.push(k[1]); cats[k[2]] = true; }
     });
     if (isAlertText(text)) cats.darurat = true;
     var cat = 'lokal';
@@ -394,15 +439,20 @@
     var text = parts.title + ' ' + desc;
     var kw = detectKeywords(text);
     var date = raw.pubDate ? new Date(raw.pubDate) : null;
-    var lang = activeProfile().lang;
+    /* Feed nasional membawa bahasa dan kategorinya sendiri: judul media
+       Indonesia tidak diterjemahkan, judul Korea diterjemahkan seperti biasa. */
+    var lang = feed.lang || activeProfile().lang;
     var alreadyId = lang === 'id';
     return {
       /* titleKo/descKo = judul/deskripsi asli bahasa sumber (nama lama agar
          cache versi sebelumnya tetap terbaca), apa pun bahasanya. */
       titleKo: parts.title, source: parts.source, link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
-      descKo: desc.slice(0, 280), region: detectRegion(text, feed.region),
-      cat: kw.cat, keywords: kw.words, lang: lang,
+      descKo: desc.slice(0, 280),
+      region: feed.national ? 'nasional' : detectRegion(text, feed.region),
+      regionLabel: feed.national ? feed.regionLabel : null,
+      national: !!feed.national,
+      cat: feed.cat || kw.cat, keywords: kw.words, lang: lang,
       isAlert: kw.cat === 'darurat',
       titleId: alreadyId ? parts.title : null,
       descId: alreadyId && desc ? desc.slice(0, 280) : null,
@@ -419,7 +469,7 @@
       if (seen[key]) return;
       seen[key] = true; out.push(it);
     });
-    return out.slice(0, 80);
+    return out.slice(0, 100);
   }
 
   /* ---------- Terjemahan berlapis + cache + fallback kamus ----------
@@ -549,7 +599,7 @@
   }
   function translateItems(items) {
     var cache = loadTransCache();
-    var queue = items.filter(function (it) { return !it.titleId; }).slice(0, 40);
+    var queue = items.filter(function (it) { return !it.titleId; }).slice(0, 60);
     queue.forEach(function (it) { it.transState = 'menunggu'; it.transNote = 'Menerjemahkan judul…'; });
     var idx = 0, okCount = 0;
     function worker() {
@@ -574,7 +624,7 @@
     return Promise.all(workers).then(function () { saveCache(); return okCount; });
   }
   function keywordSummary(it) {
-    var bits = [CAT_LABEL[it.cat], regionLabel(it.region)];
+    var bits = [CAT_LABEL[it.cat], itemRegionLabel(it)];
     if (it.keywords.length) bits.push('kata kunci: ' + it.keywords.join(', '));
     return bits.join(' · ') + '. Judul asli tampil di kartu; ketuk kartu untuk intinya.';
   }
@@ -687,7 +737,9 @@
   }
   function filtered() {
     return state.items.filter(function (it) {
-      return (state.region === 'semua' || it.region === state.region) &&
+      /* Berita nasional tidak terikat tab wilayah: tampil di Semua dan
+         tetap tampil saat tab wilayah tertentu dipilih, berlabel nasional. */
+      return (state.region === 'semua' || it.national || it.region === state.region) &&
              (state.cat === 'semua' || it.cat === state.cat);
     });
   }
@@ -700,8 +752,8 @@
       '&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
     return '<article class="card' + (it.cat === 'darurat' ? ' is-alert' : '') + '" data-idx="' + idx + '" tabindex="0" role="button" ' +
       'aria-label="Baca terjemahan: ' + esc(cardTitle(it)) + '">' +
-      '<div class="card-top"><span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
-      '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span></div>' +
+      '<div class="card-top"><span class="tag region">' + esc(itemRegionLabel(it)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
+      '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : it.cat === 'visa' ? ' visa' : it.cat === 'pmi' ? ' pmi' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span></div>' +
       '<h2 class="card-title">' + esc(cardTitle(it)) + '</h2>' +
       '<p class="original" lang="' + esc(lang) + '">' + esc(it.titleKo) + '</p>' +
       '<p class="summary card-summary">' + esc(it.titleId ? keywordSummary(it)
@@ -839,8 +891,8 @@
   function fillReader(it) {
     var lang = it.lang || activeProfile().lang;
     els['reader-tags'].innerHTML =
-      '<span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
-      '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span>';
+      '<span class="tag region">' + esc(itemRegionLabel(it)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
+      '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : it.cat === 'visa' ? ' visa' : it.cat === 'pmi' ? ' pmi' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span>';
     els['reader-title'].textContent = cardTitle(it);
     els['reader-original'].textContent = it.titleKo;
     els['reader-original'].setAttribute('lang', lang);
@@ -849,7 +901,8 @@
     els['reader-summary'].textContent = keywordSummary(it);
     var inti = [
       'Apa: ' + (it.titleId || cardTitle(it)),
-      'Di mana: ' + regionLabel(it.region) + (isLocationMode() ? ', ' + settings.location.countryName : ''),
+      'Di mana: ' + itemRegionLabel(it) +
+        (!it.national && isLocationMode() ? ', ' + settings.location.countryName : ''),
       'Kapan: ' + fmtTime(it.date),
       'Sumber: ' + it.source + ' · kategori ' + CAT_LABEL[it.cat]
     ];
@@ -933,7 +986,7 @@
     if (!alerts.length) { zone.hidden = true; zone.innerHTML = ''; return; }
     zone.hidden = false;
     zone.innerHTML =
-      '<h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+      '<h2><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
       'Peringatan darurat di sekitar ' + esc(regionLabel('wilayah2')) + '</h2>' +
       '<p class="alert-note">Dari berita peringatan resmi wilayahmu, diterjemahkan mesin. ' +
       'Ini bukan pengganti peringatan seluler pemerintah yang berbunyi walau HP silent — ' +
@@ -1202,6 +1255,10 @@
           if (oldRegion[it.region]) it.region = oldRegion[it.region];
           if (!it.lang) it.lang = activeProfile().lang;
           if (it.cat === 'darurat') it.isAlert = true;
+          if ((it.cat === 'visa' || it.cat === 'pmi') && !it.regionLabel) {
+            it.national = true; it.region = 'nasional';
+            it.regionLabel = it.lang === 'id' ? 'Indonesia–Korea' : 'Korea · nasional';
+          }
           if (!it.articleState) it.articleState = it.articleId ? 'ok' : 'belum';
         });
         state.items = c.items; state.updatedAt = c.updatedAt; state.fromCache = true;
@@ -1211,9 +1268,15 @@
     return false;
   }
 
+  var refreshing = false;
   function refresh() {
+    if (refreshing) return Promise.resolve();
+    refreshing = true;
     FEEDS = buildFeeds();
     els.refresh.classList.add('spinning');
+    els.refresh.disabled = true;
+    els.refresh.setAttribute('aria-busy', 'true');
+    els['net-badge'].textContent = 'Memuat ulang…';
     els.status.textContent = 'Mengambil berita terbaru dari sumber ' +
       activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
     state.feedLog = [];
@@ -1237,7 +1300,13 @@
     }).catch(function () {
       if (!loadCache()) state.items = [];
       render();
-    }).then(function () { els.refresh.classList.remove('spinning'); });
+    }).then(function () {
+      refreshing = false;
+      els.refresh.classList.remove('spinning');
+      els.refresh.disabled = false;
+      els.refresh.removeAttribute('aria-busy');
+      render();
+    });
   }
 
   function tickClock() {
@@ -1349,7 +1418,8 @@
           settings.mode = 'lokasi';
           saveSettings();
           clearNewsForModeSwitch();
-          applySettingsToUi();
+          if (els['app-version']) els['app-version'].textContent = 'Teman Saenghwal v' + APP_VERSION;
+  applySettingsToUi();
           tickClock();
           refresh();
           resolve(true);
@@ -1559,6 +1629,15 @@
   window.addEventListener('resize', drawSky);
 
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    var hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      /* SW baru mengambil alih: muat ulang sekali agar index/style/app
+         selalu sepasang seversi, tidak tercampur cache lama. */
+      if (hadController && !sessionStorage.getItem('ts-sw-reloaded')) {
+        try { sessionStorage.setItem('ts-sw-reloaded', '1'); } catch (e) {}
+        location.reload();
+      }
+    });
     navigator.serviceWorker.register('./sw.js').catch(function () {});
   }
 

@@ -9,7 +9,26 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style.css">
+<style>
+/* CSS kritis sebaris: tampilan tetap masuk akal walau style.css lama/gagal
+   termuat dari cache. Ikon tidak boleh membesar memenuhi layar. */
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0c1a2b;color:#f4f7fb}
+.shell{max-width:760px;margin:0 auto;padding:18px 14px 42px;position:relative;z-index:1}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+svg{width:24px;height:24px;flex:0 0 auto}
+.weather-icon{width:52px;height:52px}
+.hero{background:rgba(10,24,42,.72);border-radius:22px;padding:20px 18px 16px}
+.mode-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 4px}
+.mode-btn{min-height:52px;border:0;border-radius:14px;padding:10px 12px;font:inherit;font-weight:750;cursor:pointer;background:rgba(13,32,54,.85);color:#eaf2fb;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+#notify-btn{grid-column:1/-1}
+.location-status{grid-column:1/-1;color:#e3edf8;font-size:13.5px;line-height:1.5}
+.paste-alert{background:rgba(248,250,252,.97);color:#2b1410;border-radius:20px;padding:16px;margin:14px 0 4px}
+.paste-alert h2{display:flex;align-items:center;gap:9px;color:#8c1d18;font-size:18px}
+.paste-alert textarea{width:100%;box-sizing:border-box}
+.alert-zone{background:rgba(120,20,16,.94);border-radius:20px;padding:16px;margin:14px 0 4px;color:#fff}
+.app-version{text-align:center;color:#cfe0f2;font-size:12px;margin:18px 0 0;opacity:.85}
+</style>
+<link rel="stylesheet" href="./style.css?v=1.5">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -23,7 +42,7 @@
         <p class="sub" id="hero-sub">Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.</p>
       </div>
       <button id="refresh" class="icon-btn" type="button" aria-label="Muat ulang berita" title="Muat ulang">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
     <div class="hero-meta">
@@ -37,13 +56,13 @@
         <p class="weather-main"><span id="w-temp">—°C</span> <span id="w-desc">memuat cuaca…</span></p>
         <p id="w-detail" class="weather-detail">Sumber: Open-Meteo</p>
       </div>
-      <svg class="weather-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 20h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 14 3.2 3.2 0 0 0 7 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <svg class="weather-icon" width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 20h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 14 3.2 3.2 0 0 0 7 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
     </section>
   </header>
 
   <section class="mode-bar" aria-label="Mode wilayah">
     <button id="locate-btn" class="mode-btn" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       Ikuti lokasiku
     </button>
     <button id="manual-btn" class="mode-btn" type="button">Wilayah manual</button>
@@ -54,7 +73,7 @@
   <section id="alert-zone" class="alert-zone" aria-label="Peringatan darurat" hidden></section>
 
   <section class="paste-alert" aria-label="Terjemahkan peringatan darurat">
-    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Terjemahkan peringatan darurat</h2>
+    <h2><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Terjemahkan peringatan darurat</h2>
     <p class="paste-alert-note">Peringatan 재난문자 yang berbunyi walau HP silent itu Cell Broadcast pemerintah — aplikasi web tidak bisa membacanya langsung. Buka aplikasi Pesan, salin teks peringatannya, lalu tempel di sini untuk diterjemahkan dan diringkas intinya.</p>
     <label class="paste-alert-label" for="paste-alert-input">Teks peringatan dari aplikasi Pesan</label>
     <textarea id="paste-alert-input" rows="5" placeholder="Tempel di sini, contoh: [음성군] 오늘 오후부터 많은 비가 예상됩니다…"></textarea>
@@ -88,6 +107,8 @@
     <button type="button" data-cat="acara" class="chip">Acara</button>
     <button type="button" data-cat="jalan" class="chip">Jalan &amp; transit</button>
     <button type="button" data-cat="sipil" class="chip">Sipil</button>
+    <button type="button" data-cat="visa" class="chip">Visa E-9 &amp; Orang Asing</button>
+    <button type="button" data-cat="pmi" class="chip">PMI di Korea</button>
   </nav>
 
   <p id="status" class="status" role="status">Mengambil berita terbaru…</p>
@@ -136,11 +157,12 @@
   <details class="sources">
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
-    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Jalur ambilnya proksi publik gratis berlapis: rss2json, AllOrigins, Codetabs, lalu cors.dev. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
+    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan). Jalur ambilnya proksi publik gratis berlapis: rss2json, AllOrigins, Codetabs, lalu cors.dev. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
     <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca intinya di dalam aplikasi: aplikasi mencoba mengambil paragraf awal artikel lewat proksi dan menerjemahkannya; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan yang tampil hanya judul plus ringkasan RSS. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami. Untuk peringatan yang sudah masuk ke HP-mu, salin teksnya dari aplikasi Pesan dan tempel di kotak “Terjemahkan peringatan darurat” di atas: terjemahan penuhnya memakai rantai terjemahan yang sama, intinya (bahaya apa, di mana, kapan, harus apa) diekstrak dari kata kunci Korea/Jepang/Inggris di teks itu, dan teks tempelanmu tidak disimpan aplikasi.</p>
-    <p>Teman Saenghwal v1.4 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v1.5 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
+  <p class="app-version" id="app-version">Teman Saenghwal v1.5</p>
 </div>
 
 <div id="reader-backdrop" class="reader-backdrop" hidden></div>
@@ -148,7 +170,7 @@
   <div class="reader-head">
     <div class="card-top" id="reader-tags"></div>
     <button id="reader-close" class="reader-close" type="button" aria-label="Tutup lembar baca">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     </button>
   </div>
   <h2 id="reader-title"></h2>
@@ -179,6 +201,6 @@
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js"></script>
+<script src="./app.js?v=1.5"></script>
 </body>
 </html>

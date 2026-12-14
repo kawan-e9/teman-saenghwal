@@ -40,7 +40,7 @@ except Exception as e:  # noqa: BLE001
 
 sw = (ROOT / "sw.js").read_text(encoding="utf-8") if (ROOT / "sw.js").is_file() else ""
 for asset in re.findall(r"'\./([^']+)'", sw):
-    if not (ROOT / asset).is_file():
+    if not (ROOT / asset.split("?")[0]).is_file():
         problems.append(f"aset sw.js hilang: {asset}")
 
 html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -91,8 +91,20 @@ if "Terjemahkan peringatan darurat" not in html:
     problems.append("judul kotak tempel peringatan tidak ada di index.html")
 if 'data-cat="darurat"' not in html:
     problems.append("chip kategori Peringatan darurat hilang")
+for cat in ["visa", "pmi"]:
+    if f'data-cat="{cat}"' not in html:
+        problems.append(f"chip kategori nasional hilang: {cat}")
+for label in ["Visa E-9 &amp; Orang Asing", "PMI di Korea"]:
+    if label not in html:
+        problems.append(f"label kategori nasional tidak ada di index.html: {label}")
+for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로자", "외국인력",
+               "방문취업", "인도네시아 근로자", "인도네시아 이주노동자",
+               "pekerja migran Indonesia", "PMI Korea Selatan",
+               "NATIONAL_FEEDS", "when:14d", "EDITION_ID"]:
+    if marker not in app:
+        problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '1.4'",
+               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '1.5'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -101,18 +113,50 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "Notification.requestPermission", "loadArticleInti", "extractArticle",
                "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
     if marker not in app:
-        problems.append(f"penanda v1.4 hilang di app.js: {marker}")
-if "v1.4" not in html:
-    problems.append("versi v1.4 tidak tampil di index.html")
+        problems.append(f"penanda hilang di app.js: {marker}")
+if "v1.5" not in html:
+    problems.append("versi v1.5 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v7" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v7")
+if "teman-saenghwal-v9" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v9")
+if "network-first" not in sw.lower() and "Network-first" not in sw:
+    problems.append("sw.js belum network-first untuk berkas inti; "
+                    "index baru bisa tercampur style/app lama dari cache")
+if "cache: 'reload'" not in sw:
+    problems.append("install sw.js belum cache:'reload'; isi cache baru bisa warisan versi lama")
 if "./icon.svg" not in sw:
     problems.append("icon.svg tidak ada di aset sw.js")
 if "icon-192.png" in sw or "icon-512.png" in sw:
     problems.append("aset sw.js memuat ikon PNG yang tidak ada di repo; "
                     "cache.addAll akan gagal dan PWA tidak bisa diinstal")
+
+# Semua kelas markup statis + dinamis app.js wajib punya aturan CSS
+# (campuran versi pernah membuat tombol polos dan ikon raksasa).
+css = (ROOT / "style.css").read_text(encoding="utf-8")
+classes = set()
+for attr in re.findall(r'class="([^"]+)"', html):
+    classes.update(attr.split())
+classes |= {"card", "is-alert", "tag", "region", "alert", "danger", "card-top",
+            "card-title", "card-summary", "card-trans", "original", "summary",
+            "meta", "actions", "read-btn", "secondary", "small", "alert-note",
+            "alert-item", "empty", "badge", "offline", "btn", "active", "primary",
+            "visa", "pmi"}
+for cls in sorted(classes):
+    if not re.search(r"\." + re.escape(cls) + r"(?=[\s,{:.\[])",
+                     css) and f".{cls}" not in html.split("</style>")[0]:
+        problems.append(f"kelas markup tanpa aturan CSS: .{cls}")
+# Ikon SVG statis wajib width/height agar tidak membesar walau CSS gagal.
+for svg in re.findall(r"<svg[^>]*>", html):
+    if "width=" not in svg or "height=" not in svg:
+        problems.append(f"svg tanpa width/height: {svg[:80]}")
+if 'style.css?v=1.5' not in html or 'app.js?v=1.5' not in html:
+    problems.append("aset inti belum berversi ?v=1.5 di index.html")
+if 'id="app-version"' not in html:
+    problems.append("penanda versi kaki halaman hilang")
+if "controllerchange" not in app:
+    problems.append("app.js tanpa muat ulang sekali saat SW baru mengambil alih")
+
 
 node = shutil.which("node")
 if node:

@@ -138,3 +138,17 @@ body.reader-open{overflow:hidden}
 .paste-alert-result h3{margin:0 0 6px;font-size:16px;color:#8c1d18}
 .paste-alert-result h3+h3,.paste-alert-result .reader-inti+h3{margin-top:16px}
 .paste-alert-translated{margin:0;font-size:16px;line-height:1.65;color:#22374f;white-space:pre-line}
+
+/* v1.5: kelas yang belum punya aturan + penjaga ikon */
+svg{max-width:100%}
+.shell svg{width:24px;height:24px}
+.shell .weather-icon{width:52px;height:52px}
+.weather-settings{margin-top:12px}
+.card-title{margin:0;font-size:19px;line-height:1.35}
+.card-summary{margin:9px 0 0;color:#33475e;font-size:14.5px;line-height:1.55}
+.card-trans{margin:8px 0 0;color:#64798f;font-size:13px;line-height:1.5}
+.app-version{text-align:center;color:#cfe0f2;font-size:12px;margin:18px 0 0;opacity:.85}
+.icon-btn[disabled]{opacity:.75;cursor:wait}
+.icon-btn.spinning{box-shadow:0 0 0 3px rgba(255,209,102,.85)}
+.tag.visa{background:#e0f0df;color:#1d5c2e}
+.tag.pmi{background:#fdeeda;color:#8a4b00}

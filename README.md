@@ -17,7 +17,9 @@ Universal dua mode, tersimpan di localStorage:
 Buka aplikasi, langsung terlihat cuaca wilayah aktif dan berita terbaru per
 wilayah: wilayah 1 hari ini, wilayah 2 hari ini, wilayah 3 hari ini, atau
 Semua. Filter kategori: **peringatan darurat**, kebakaran & keselamatan,
-berita lokal, cuaca & peringatan, acara, jalan & transit, sipil.
+berita lokal, cuaca & peringatan, acara, jalan & transit, sipil, plus dua
+kategori nasional yang tidak terikat wilayah GPS/manual dan tampil juga di
+tab Semua: **Visa E-9 & Orang Asing** dan **PMI di Korea**.
 
 Wilayah 2 diperlakukan sebagai kabupaten/kota induk: kueri wilayah 1 dan 3
 digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
@@ -33,7 +35,16 @@ keselamatan/sipil/peringatan darurat memakai nama induk.
   acara/sipil, dan kueri peringatan darurat (Korea:
   `(재난문자 OR 긴급재난 OR 호우경보 OR 대설 OR 지진 OR 실종 OR 앰버 OR 산불)`;
   Jepang: `(緊急速報 OR 警報 OR 地震 OR 津波 OR 行方不明 OR 大雨 OR 洪水 OR 台風)`),
-  dibatasi `when:7d`/`when:3d`. Ini mengagregasi media setempat termasuk
+  dibatasi `when:7d`/`when:3d`. Kategori nasional memakai feed tersendiri
+  beredisi tetap walau pengguna sedang di negara lain, jendela `when:14d`
+  karena berita kebijakan tidak terbit tiap hari: Visa E-9 & Orang Asing
+  dari Google News Korea (`고용허가제`, `E-9 비자`, `E-7 비자`, `외국인력`,
+  `방문취업`, `외국인 근로자 제조업` — pekerja asing resmi terutama
+  manufaktur, juga kunjungan kerja umum), dan PMI di Korea dari dua arah:
+  media Korea (`인도네시아 근로자 한국`, `인도네시아 이주노동자`,
+  diterjemahkan) dan media Indonesia edisi Indonesia (`pekerja migran
+  Indonesia Korea`, `PMI Korea Selatan`; judulnya sudah Bahasa Indonesia
+  jadi tidak diterjemahkan). Ini mengagregasi media setempat termasuk
   media lokal dan kantor berita, jadi tidak perlu RSS per media yang belum
   tentu ada dan belum tentu hidup.
 - **Lokasi GPS:** `navigator.geolocation` dengan izin pengguna, lalu reverse
@@ -164,3 +175,14 @@ keluar terblokir sehingga jalur eksternal gagal di sana (tercatat apa adanya
 di panel sumber); logika dibuktikan lewat mock. Bukti hidupnya adalah
 membuka aplikasi dari HP/browser dengan internet dan mengetuk
 "Ikuti lokasiku".
+
+## v1.5 — perbaikan tampilan rusak campuran cache
+
+Screenshot lapangan menunjukkan index v1.4 tercampur style.css lama dari
+cache service worker cache-first: tombol mode tampil polos dan ikon SVG
+membesar memenuhi layar. Perbaikan: berkas inti network-first di service
+worker (cache v8, install `cache:'reload'`), aset berversi `?v=1.5`,
+CSS kritis sebaris di index.html, semua ikon SVG berukuran tetap
+width/height, penanda versi terlihat di kaki halaman, muat ulang sekali
+otomatis saat service worker baru mengambil alih, dan tombol refresh
+memberi umpan balik visual (berputar, nonaktif, badge "Memuat ulang…").
