@@ -105,10 +105,34 @@
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
     <p>Berita diambil dari Google News RSS berbahasa Korea dengan kueri nama Korea wilayahmu di pengaturan, lewat proksi publik gratis berlapis: rss2json, AllOrigins, Codetabs, lalu cors.dev. Cuaca dan pencarian tempat dari Open-Meteo.</p>
-    <p>Judul diterjemahkan mesin oleh MyMemory (gratis tanpa kunci, kuota anonim terbatas per hari) dan disimpan di cache HP. Bila kuota habis atau layanan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli Korea — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
-    <p>Teman Saenghwal v1.2 · 생활, kehidupan sehari-hari di Korea.</p>
+    <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca terjemahannya di dalam aplikasi. Bila semua layanan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli Korea — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
+    <p>Teman Saenghwal v1.3 · 생활, kehidupan sehari-hari di Korea.</p>
   </details>
 </div>
+
+<div id="reader-backdrop" class="reader-backdrop" hidden></div>
+<section id="reader" class="reader" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
+  <div class="reader-head">
+    <div class="card-top" id="reader-tags"></div>
+    <button id="reader-close" class="reader-close" type="button" aria-label="Tutup lembar baca">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <h2 id="reader-title"></h2>
+  <p class="original" id="reader-original" lang="ko"></p>
+  <p class="reader-meta" id="reader-meta"></p>
+  <p class="summary" id="reader-summary"></p>
+  <div id="reader-desc-wrap" hidden>
+    <h3>Ringkasan berita</h3>
+    <p class="reader-desc" id="reader-desc"></p>
+    <p class="reader-desc-status" id="reader-desc-status"></p>
+    <p class="original" id="reader-desc-original" lang="ko"></p>
+  </div>
+  <div class="actions reader-actions">
+    <a id="reader-source" href="#" target="_blank" rel="noopener noreferrer">Baca berita asli</a>
+    <a id="reader-google" class="secondary small" href="#" target="_blank" rel="noopener noreferrer">Google Translate</a>
+  </div>
+</section>
 <div id="script-fail" class="script-fail" role="alert" hidden>
   Aplikasi gagal dimuat. Angka dan berita di layar bukan data terbaru. Muat ulang halaman.
 </div>

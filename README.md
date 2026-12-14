@@ -27,13 +27,23 @@ bernama sama, dan kueri keselamatan/sipil memakai nama induk.
   kunci, maks. 10 item per feed) → AllOrigins (XML mentah) → Codetabs →
   cors.dev. XML diurai di browser dengan DOMParser. Jalur yang berhasil dan
   yang gagal dicatat di panel "Sumber, terjemahan, dan batasannya" di aplikasi.
-- **Terjemahan:** MyMemory `ko|id` tanpa kunci (CORS terbuka, kuota anonim
-  terbatas per hari, maks. 500 byte per permintaan). Hanya judul yang
-  diterjemahkan, berurutan dengan jeda, dan hasilnya di-cache di localStorage
-  agar kuota hemat. Bila gagal/kuota habis: ringkasan kata kunci Bahasa
-  Indonesia dari kamus istilah lokal (화재=kebakaran, 소방=pemadam, dst.) plus
-  judul asli Korea. Tidak ada terjemahan karangan. Ada juga tombol
-  "Terjemahkan judul di Google" per kartu.
+- **Terjemahan:** berlapis tanpa kunci, dicoba berurutan per judul:
+  Google Translate endpoint `gtx` (CORS terbuka di Chromium, tidak resmi,
+  bisa dibatasi Google sewaktu-waktu) → MyMemory `ko|id` (kuota anonim
+  5.000 karakter/hari per IP; status kuota dibaca dari body, bukan hanya
+  HTTP) → Lingva instans publik → LibreTranslate instans publik tanpa kunci
+  (`libretranslate.de` dst.; `libretranslate.com` sendiri berbayar).
+  Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi itu. Lima judul
+  diterjemahkan paralel dan tiap kartu diperbarui begitu judulnya jadi,
+  tidak menunggu semuanya selesai. Hasil di-cache di localStorage.
+  Bila semua gagal: ringkasan kata kunci Bahasa Indonesia dari kamus istilah
+  lokal (화재=kebakaran, 소방=pemadam, dst.) plus judul asli Korea, dengan
+  status jujur di kartu. Tidak ada terjemahan karangan.
+- **Lembar baca:** ketuk kartu atau tombol "Baca di sini" membuka lembar
+  baca di dalam aplikasi: judul Indonesia besar, judul asli Korea, sumber,
+  waktu, ringkasan kata kunci, ringkasan RSS yang diterjemahkan saat lembar
+  dibuka (bila ada), dan tombol ke berita asli. Google Translate hanya
+  pilihan kecil, bukan tujuan klik utama.
 - **Cuaca:** Open-Meteo untuk koordinat wilayah pertama, tanpa kunci, CORS
   terbuka, dengan atribusi di kartu cuaca. Koordinat diganti lewat pencarian
   nama tempat Open-Meteo Geocoding (tanpa kunci) di pengaturan, atau isian

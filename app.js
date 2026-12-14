@@ -1,12 +1,15 @@
 'use strict';
-/* Teman Saenghwal v1.2 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v1.3 — 생활, kehidupan sehari-hari.
    Berita lokal Korea diterjemahkan ke Bahasa Indonesia, wilayah bisa diganti
    di pengaturan (bawaan Daeso/Eumseong/Geumwang).
    Sumber: Google News RSS (Korea) lewat proksi publik berlapis.
-   Terjemahan: MyMemory ko->id tanpa kunci, cache lokal, fallback kamus kata kunci.
+   Terjemahan ko->id tanpa kunci, berlapis dan paralel, kartu diperbarui satu
+   per satu begitu judulnya jadi: Google gtx -> MyMemory -> Lingva ->
+   LibreTranslate publik, cache lokal, fallback kamus kata kunci.
+   Klik kartu membuka lembar baca di dalam aplikasi.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '1.2';
+  var APP_VERSION = '1.3';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
@@ -127,7 +130,10 @@
   ['list', 'status', 'refresh', 'clock', 'today', 'net-badge', 'w-temp', 'w-desc', 'w-detail', 'source-status',
    'eyebrow', 'weather-place', 'weather-current', 'weather-search', 'weather-search-btn', 'weather-results',
    'weather-lat', 'weather-lon', 'settings-save', 'settings-reset', 'settings-status',
-   'r1-label', 'r1-ko', 'r2-label', 'r2-ko', 'r3-label', 'r3-ko']
+   'r1-label', 'r1-ko', 'r2-label', 'r2-ko', 'r3-label', 'r3-ko',
+   'reader', 'reader-backdrop', 'reader-close', 'reader-tags', 'reader-title', 'reader-original',
+   'reader-meta', 'reader-summary', 'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
+   'reader-desc-status', 'reader-source', 'reader-google']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -143,10 +149,12 @@
     var d = document.createElement('div'); d.innerHTML = String(s || '');
     return (d.textContent || '').replace(/\s+/g, ' ').trim();
   }
-  function timeoutFetch(url, ms) {
+  function timeoutFetch(url, ms, options) {
     var ctl = ('AbortController' in window) ? new AbortController() : null;
     var t = ctl ? setTimeout(function () { ctl.abort(); }, ms || 9000) : null;
-    return fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function (r) {
+    var opts = options || {};
+    if (ctl) opts.signal = ctl.signal;
+    return fetch(url, opts).then(function (r) {
       if (t) clearTimeout(t);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r;
@@ -255,7 +263,8 @@
       titleKo: parts.title, source: parts.source, link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
       descKo: desc.slice(0, 280), region: detectRegion(text, feed.region),
-      cat: kw.cat, keywords: kw.words, titleId: null, transNote: null
+      cat: kw.cat, keywords: kw.words, titleId: null, descId: null,
+      transState: 'menunggu', transNote: 'Menerjemahkan judul…'
     };
   }
   function dedupe(items) {
@@ -269,7 +278,15 @@
     return out.slice(0, 80);
   }
 
-  /* ---------- Terjemahan MyMemory + cache + fallback kamus ---------- */
+  /* ---------- Terjemahan berlapis + cache + fallback kamus ----------
+     Akar masalah v1.2 di lapangan: hanya MyMemory (kuota anonim 5.000
+     karakter/hari per IP, mudah habis di IP bersama operator), diterjemahkan
+     BERURUTAN satu per satu, dan layar baru diperbarui setelah semua selesai,
+     sehingga judul generik "Berita lokal · …" + "Terjemahan menyusul"
+     bertahan lama. Sekarang: beberapa penyedia tanpa kunci dicoba berurutan
+     per judul, 5 judul jalan paralel, dan tiap kartu diperbarui begitu
+     judulnya jadi. Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi
+     ini (circuit breaker) agar tidak membuang waktu di antrean berikutnya. */
   function loadTransCache() {
     try { return JSON.parse(lsGet(TRANS_KEY, OLD_KEYS.trans) || '{}'); } catch (e) { return {}; }
   }
@@ -284,35 +301,123 @@
     var hangul = (String(s).match(/[\uac00-\ud7a3]/g) || []).length;
     return hangul / Math.max(1, String(s).length);
   }
-  function translateOne(text, cache) {
-    if (cache[text]) return Promise.resolve(cache[text]);
-    var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 160)) +
-      '&langpair=' + encodeURIComponent('ko|id');
-    return timeoutFetch(url, 8000).then(function (r) { return r.json(); }).then(function (j) {
-      var t = j && j.responseData && j.responseData.translatedText;
-      if (!t || /QUERY LENGTH|INVALID|QUOTA|MYMEMORY WARNING/i.test(t)) throw new Error('kuota/format');
-      t = stripHtml(t);
-      if (!t || hangulRatio(t) > 0.35) throw new Error('hasil masih Korea');
-      cache[text] = t; saveTransCache(cache);
-      return t;
-    });
+  function validTranslation(t, source) {
+    t = stripHtml(t || '').trim();
+    if (!t || t === source) return null;
+    if (/QUERY LENGTH|INVALID|QUOTA|MYMEMORY WARNING|YOU USED ALL|TOO MANY REQUESTS/i.test(t)) return null;
+    /* Nama tempat Korea boleh tersisa, tetapi hasil harus dominan Latin. */
+    if (!/[A-Za-z]{3,}/.test(t) || hangulRatio(t) > 0.5) return null;
+    return t;
+  }
+  var TRANS_PROVIDERS = [
+    { id: 'google', label: 'Google Translate', run: function (text) {
+        /* Endpoint gtx tanpa kunci, CORS terbuka di Chromium. Tidak resmi,
+           bisa dibatasi Google sewaktu-waktu, karena itu berlapis di bawah. */
+        var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=id&dt=t&q=' +
+          encodeURIComponent(text);
+        return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !Array.isArray(j[0])) throw new Error('format google');
+          return j[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
+        });
+      } },
+    { id: 'mymemory', label: 'MyMemory', run: function (text) {
+        var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 160)) +
+          '&langpair=' + encodeURIComponent('ko|id');
+        return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
+          /* MyMemory menjawab HTTP 200 juga saat kuota habis; status ada di body. */
+          if (!j || Number(j.responseStatus) !== 200) {
+            throw new Error('mymemory status ' + (j && j.responseStatus));
+          }
+          return j.responseData && j.responseData.translatedText;
+        });
+      } },
+    { id: 'lingva', label: 'Lingva', run: function (text) {
+        var hosts = ['https://lingva.ml', 'https://translate.plausibility.cloud'];
+        function tryHost(i) {
+          if (i >= hosts.length) throw new Error('lingva semua gagal');
+          return timeoutFetch(hosts[i] + '/api/v1/ko/id/' + encodeURIComponent(text), 7000)
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              if (!j || !j.translation) throw new Error('format lingva');
+              return j.translation;
+            })
+            .catch(function () { return tryHost(i + 1); });
+        }
+        return tryHost(0);
+      } },
+    { id: 'libre', label: 'LibreTranslate', run: function (text) {
+        /* Instans publik tanpa kunci; libretranslate.com sendiri berbayar. */
+        var hosts = ['https://libretranslate.de', 'https://translate.argosopentech.com',
+                     'https://lt.vern.cc', 'https://translate.terraprint.co'];
+        function tryHost(i) {
+          if (i >= hosts.length) throw new Error('libre semua gagal');
+          return timeoutFetch(hosts[i] + '/translate', 7000, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ q: text, source: 'ko', target: 'id', format: 'text' })
+          }).then(function (r) { return r.json(); }).then(function (j) {
+            if (!j || !j.translatedText) throw new Error('format libre');
+            return j.translatedText;
+          }).catch(function () { return tryHost(i + 1); });
+        }
+        return tryHost(0);
+      } }
+  ];
+  var providerFails = {};
+  function translateText(text, cache) {
+    var hit = cache[text];
+    if (hit) {
+      var cached = (typeof hit === 'string') ? { text: hit, provider: 'cache' } : hit;
+      if (cached && cached.text) return Promise.resolve(cached);
+    }
+    function tryProvider(i) {
+      if (i >= TRANS_PROVIDERS.length) throw new Error('semua penyedia terjemahan gagal');
+      var p = TRANS_PROVIDERS[i];
+      if ((providerFails[p.id] || 0) >= 3) return tryProvider(i + 1);
+      return p.run(text).then(function (raw) {
+        var t = validTranslation(raw, text);
+        if (!t) throw new Error(p.id + ' hasil tidak sah');
+        providerFails[p.id] = 0;
+        var out = { text: t, provider: p.label };
+        cache[text] = out; saveTransCache(cache);
+        return out;
+      }).catch(function () {
+        providerFails[p.id] = (providerFails[p.id] || 0) + 1;
+        return tryProvider(i + 1);
+      });
+    }
+    /* Promise.resolve().then agar lemparan sinkron saat semua penyedia kena
+       circuit breaker menjadi rejected promise, bukan uncaught error. */
+    return Promise.resolve().then(function () { return tryProvider(0); });
+  }
+  var saveCacheTimer = null;
+  function saveCacheSoon() {
+    if (saveCacheTimer) return;
+    saveCacheTimer = setTimeout(function () { saveCacheTimer = null; saveCache(); }, 600);
   }
   function translateItems(items) {
     var cache = loadTransCache();
-    var queue = items.slice(0, 36);
-    var i = 0, okCount = 0;
-    function next() {
-      if (i >= queue.length) return Promise.resolve(okCount);
-      var it = queue[i++];
-      return translateOne(it.titleKo, cache).then(function (t) {
-        it.titleId = t; it.transNote = 'Terjemahan mesin MyMemory'; okCount++;
+    var queue = items.filter(function (it) { return !it.titleId; }).slice(0, 40);
+    queue.forEach(function (it) { it.transState = 'menunggu'; it.transNote = 'Menerjemahkan judul…'; });
+    var idx = 0, okCount = 0;
+    function worker() {
+      if (idx >= queue.length) return Promise.resolve();
+      var it = queue[idx++];
+      return translateText(it.titleKo, cache).then(function (out) {
+        it.titleId = out.text; it.transState = 'ok';
+        it.transNote = 'Terjemahan mesin ' + out.provider;
+        okCount++;
       }).catch(function () {
-        it.titleId = null; it.transNote = 'Ringkasan kata kunci — terjemahan mesin belum tersedia';
+        it.titleId = null; it.transState = 'gagal';
+        it.transNote = 'Terjemahan mesin gagal — ringkasan kata kunci, judul asli Korea di bawah';
       }).then(function () {
-        return new Promise(function (res) { setTimeout(res, 180); }).then(next);
+        updateCard(it); updateReader(it); saveCacheSoon();
+        return worker();
       });
     }
-    return next();
+    var workers = [];
+    for (var w = 0; w < Math.min(5, queue.length); w++) workers.push(worker());
+    return Promise.all(workers).then(function () { saveCache(); return okCount; });
   }
   function keywordSummary(it) {
     var bits = [CAT_LABEL[it.cat], regionLabel(it.region)];
@@ -419,6 +524,99 @@
              (state.cat === 'semua' || it.cat === state.cat);
     });
   }
+  function cardTitle(it) {
+    return it.titleId || keywordSummary(it).split('. ')[0];
+  }
+  function cardHtml(it, idx) {
+    var googleTrans = 'https://translate.google.com/?sl=ko&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
+    return '<article class="card" data-idx="' + idx + '" tabindex="0" role="button" ' +
+      'aria-label="Baca terjemahan: ' + esc(cardTitle(it)) + '">' +
+      '<div class="card-top"><span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
+      '<span class="tag' + (it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span></div>' +
+      '<h2 class="card-title">' + esc(cardTitle(it)) + '</h2>' +
+      '<p class="original" lang="ko">' + esc(it.titleKo) + '</p>' +
+      '<p class="summary card-summary">' + esc(it.titleId ? keywordSummary(it)
+        : 'Judul di atas adalah ringkasan kata kunci, bukan terjemahan kalimat penuh.') + '</p>' +
+      '<div class="meta"><span>' + esc(it.source) + '</span><span>' + esc(fmtTime(it.date)) + '</span>' +
+      '<span class="card-trans">' + esc(it.transNote || 'Menerjemahkan judul…') + '</span></div>' +
+      '<div class="actions"><button type="button" class="read-btn" data-read="' + idx + '">Baca di sini</button>' +
+      '<a class="secondary" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">Berita asli</a>' +
+      '<a class="secondary small" href="' + esc(googleTrans) + '" target="_blank" rel="noopener noreferrer">Google Translate</a></div>' +
+      '</article>';
+  }
+  /* Perbarui satu kartu di tempat, tanpa render ulang seluruh daftar,
+     agar posisi gulir tidak melompat saat terjemahan masuk satu per satu. */
+  function updateCard(it) {
+    var idx = state.items.indexOf(it);
+    var card = els.list.querySelector('[data-idx="' + idx + '"]');
+    if (!card) return;
+    var title = card.querySelector('.card-title');
+    if (title) title.textContent = cardTitle(it);
+    var summary = card.querySelector('.card-summary');
+    if (summary) summary.textContent = it.titleId ? keywordSummary(it)
+      : 'Judul di atas adalah ringkasan kata kunci, bukan terjemahan kalimat penuh.';
+    var note = card.querySelector('.card-trans');
+    if (note) note.textContent = it.transNote || '';
+    card.setAttribute('aria-label', 'Baca terjemahan: ' + cardTitle(it));
+  }
+
+  /* ---------- Lembar baca di dalam aplikasi ---------- */
+  var readerItem = null;
+  function openReader(idx) {
+    var it = state.items[idx];
+    if (!it) return;
+    readerItem = it;
+    fillReader(it);
+    els.reader.hidden = false;
+    els['reader-backdrop'].hidden = false;
+    document.body.classList.add('reader-open');
+    els['reader-close'].focus();
+    /* Deskripsi RSS diterjemahkan saat lembar dibuka, bila ada dan beda judul. */
+    if (it.descKo && !it.descId && it.descKo !== it.titleKo) {
+      els['reader-desc-status'].textContent = 'Menerjemahkan ringkasan…';
+      translateText(it.descKo.slice(0, 280), loadTransCache()).then(function (out) {
+        it.descId = out.text; saveCacheSoon();
+        if (readerItem === it) fillReader(it);
+      }).catch(function () {
+        if (readerItem === it) {
+          els['reader-desc-status'].textContent =
+            'Ringkasan belum bisa diterjemahkan mesin; teks asli Korea tampil di bawah.';
+        }
+      });
+    }
+  }
+  function fillReader(it) {
+    els['reader-tags'].innerHTML =
+      '<span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
+      '<span class="tag' + (it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span>';
+    els['reader-title'].textContent = cardTitle(it);
+    els['reader-original'].textContent = it.titleKo;
+    els['reader-meta'].textContent = it.source + ' · ' + fmtTime(it.date) + ' · ' +
+      (it.transNote || 'Menerjemahkan judul…');
+    els['reader-summary'].textContent = keywordSummary(it);
+    var hasDesc = !!(it.descKo && it.descKo !== it.titleKo);
+    els['reader-desc-wrap'].hidden = !hasDesc;
+    if (hasDesc) {
+      els['reader-desc'].textContent = it.descId || '';
+      els['reader-desc-original'].textContent = it.descKo;
+      els['reader-desc-status'].textContent = it.descId
+        ? 'Ringkasan dari RSS, terjemahan mesin. Isi lengkap ada di berita asli.'
+        : 'Ringkasan dari RSS; terjemahannya menyusul di sini.';
+    }
+    els['reader-source'].href = it.link;
+    els['reader-google'].href = 'https://translate.google.com/?sl=ko&tl=id&op=translate&text=' +
+      encodeURIComponent(it.titleKo);
+  }
+  function updateReader(it) {
+    if (readerItem === it && !els.reader.hidden) fillReader(it);
+  }
+  function closeReader() {
+    readerItem = null;
+    els.reader.hidden = true;
+    els['reader-backdrop'].hidden = true;
+    document.body.classList.remove('reader-open');
+  }
+
   function render() {
     var items = filtered();
     var regionName = state.region === 'semua' ? 'Semua wilayah' : regionLabel(state.region) + ' hari ini';
@@ -434,19 +632,7 @@
         'Berita wilayah kecil memang tidak terbit setiap hari.</p></div>';
     } else {
       els.list.innerHTML = items.map(function (it) {
-        var title = it.titleId || keywordSummary(it).split('. ')[0];
-        var googleTrans = 'https://translate.google.com/?sl=ko&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
-        return '<article class="card">' +
-          '<div class="card-top"><span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
-          '<span class="tag' + (it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span></div>' +
-          '<h2><a href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' + esc(title) + '</a></h2>' +
-          '<p class="original" lang="ko">' + esc(it.titleKo) + '</p>' +
-          '<p class="summary">' + esc(it.titleId ? keywordSummary(it) : 'Judul di atas adalah ringkasan kata kunci, bukan terjemahan kalimat penuh.') + '</p>' +
-          '<div class="meta"><span>' + esc(it.source) + '</span><span>' + esc(fmtTime(it.date)) + '</span><span>' +
-            esc(it.transNote || 'Terjemahan menyusul') + '</span></div>' +
-          '<div class="actions"><a href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">Baca berita asli</a>' +
-          '<a class="secondary" href="' + esc(googleTrans) + '" target="_blank" rel="noopener noreferrer">Terjemahkan judul di Google</a></div>' +
-          '</article>';
+        return cardHtml(it, state.items.indexOf(it));
       }).join('');
     }
     var when = state.updatedAt ? fmtTime(state.updatedAt) : 'belum pernah';
@@ -489,10 +675,13 @@
         if (!loadCache()) { state.items = []; state.fromCache = false; }
         state.updatedAt = state.updatedAt || new Date().toISOString();
         render();
-        return;
+        /* Berita cache yang judulnya belum diterjemahkan dicoba lagi. */
+        return translateItems(state.items);
       }
       state.items = all; state.fromCache = false; state.updatedAt = new Date().toISOString();
       render();
+      /* Kartu diperbarui satu per satu di translateItems; render akhir hanya
+         menyegarkan baris status, bukan menunggu semua judul selesai. */
       return translateItems(state.items).then(function () { saveCache(); render(); });
     }).catch(function () {
       if (!loadCache()) state.items = [];
@@ -628,6 +817,23 @@
     });
   });
   els.refresh.addEventListener('click', refresh);
+  /* Klik kartu atau tombol Baca membuka lembar baca di dalam aplikasi.
+     Tautan Berita asli / Google Translate tetap jalan sebagai tautan. */
+  els.list.addEventListener('click', function (e) {
+    if (e.target.closest('a')) return;
+    var card = e.target.closest('[data-idx]');
+    if (card) openReader(Number(card.getAttribute('data-idx')));
+  });
+  els.list.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var card = e.target.closest ? e.target.closest('[data-idx]') : null;
+    if (card && e.target === card) { e.preventDefault(); openReader(Number(card.getAttribute('data-idx'))); }
+  });
+  els['reader-close'].addEventListener('click', closeReader);
+  els['reader-backdrop'].addEventListener('click', closeReader);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !els.reader.hidden) closeReader();
+  });
   els['weather-search-btn'].addEventListener('click', searchWeatherPlace);
   els['settings-save'].addEventListener('click', saveSettingsFromForm);
   els['settings-reset'].addEventListener('click', resetSettings);
@@ -640,7 +846,8 @@
   }
 
   window.TemanSaenghwal = { version: APP_VERSION, refresh: refresh, state: state,
-    settings: function () { return settings; }, buildFeeds: buildFeeds };
+    settings: function () { return settings; }, buildFeeds: buildFeeds,
+    openReader: openReader, closeReader: closeReader };
   applySettingsToUi();
   tickClock(); setInterval(tickClock, 30000);
   drawSky(); setInterval(drawSky, 300000);

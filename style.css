@@ -75,3 +75,24 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:none;box-shad
 .weather-results{display:grid;gap:8px;margin-top:10px}
 .weather-results button{min-height:48px;text-align:left}
 input:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,209,102,.85)}
+
+/* v1.3: kartu bisa diklik, lembar baca di dalam aplikasi */
+.card{cursor:pointer}
+.card:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,209,102,.9)}
+.actions .read-btn{display:inline-flex;align-items:center;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:#17365a;color:#fff;font:inherit;font-weight:750;font-size:15px;cursor:pointer}
+.actions a{min-height:48px}
+.actions a.small{font-size:13px;font-weight:650}
+body.reader-open{overflow:hidden}
+.reader-backdrop{position:fixed;inset:0;background:rgba(4,12,24,.62);z-index:20}
+.reader{position:fixed;left:0;right:0;bottom:0;z-index:21;max-height:88vh;overflow-y:auto;background:#f8fafc;color:#16263a;border-radius:24px 24px 0 0;padding:18px 18px 26px;box-shadow:0 -12px 40px rgba(0,0,0,.35)}
+@media(min-width:640px){.reader{left:50%;right:auto;bottom:24px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));border-radius:24px}}
+.reader-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.reader-head .card-top{margin-bottom:0}
+.reader-close{flex:0 0 auto;width:48px;height:48px;border:0;border-radius:14px;background:#e2ecf7;color:#17365a;cursor:pointer;display:grid;place-items:center}
+.reader-close svg{width:24px;height:24px}
+.reader h2{margin:10px 0 0;font-size:24px;line-height:1.35}
+.reader h3{margin:18px 0 6px;font-size:16px}
+.reader-meta{margin:12px 0 0;color:#64798f;font-size:13.5px;line-height:1.5}
+.reader-desc{margin:0;font-size:16px;line-height:1.65;color:#22374f}
+.reader-desc-status{margin:8px 0 0;color:#64798f;font-size:13px;line-height:1.5}
+.reader-actions{margin-top:20px}

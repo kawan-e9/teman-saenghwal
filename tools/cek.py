@@ -57,6 +57,17 @@ if "teman-senghwal-pengaturan-v1" not in app:
     problems.append("kunci pengaturan wilayah tidak ada di app.js")
 if "geocoding-api.open-meteo.com" not in app:
     problems.append("geocoding Open-Meteo tidak ada di app.js")
+for element_id in ["reader", "reader-backdrop", "reader-close", "reader-title",
+                   "reader-original", "reader-meta", "reader-summary",
+                   "reader-desc-wrap", "reader-source", "reader-google"]:
+    if f'id="{element_id}"' not in html:
+        problems.append(f"lembar baca hilang: {element_id}")
+for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
+               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '1.3'"]:
+    if marker not in app:
+        problems.append(f"penanda v1.3 hilang di app.js: {marker}")
+if "v1.3" not in html:
+    problems.append("versi v1.3 tidak tampil di index.html")
 
 node = shutil.which("node")
 if node:
