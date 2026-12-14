@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Teman Saenghwal: koran pagi dan matahari terbit.
+       Latar penuh agar aman sebagai ikon maskable; isi di zona aman tengah. -->
+  <rect width="512" height="512" fill="#0c1a2b"/>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="1" stop-color="#0c1a2b"/>
+    </linearGradient>
+  </defs>
+  <!-- matahari -->
+  <g stroke="#f5c04e" stroke-width="17" stroke-linecap="round">
+    <path d="M356 108v34"/>
+    <path d="M356 262v34"/>
+    <path d="M262 202h34"/>
+    <path d="M416 202h34"/>
+    <path d="M290 136l24 24"/>
+    <path d="M398 244l24 24"/>
+    <path d="M422 136l-24 24"/>
+    <path d="M314 244l-24 24"/>
+  </g>
+  <circle cx="356" cy="202" r="52" fill="#f5c04e"/>
+  <circle cx="356" cy="202" r="52" fill="none" stroke="#ffd97a" stroke-width="6"/>
+  <!-- koran -->
+  <g>
+    <rect x="108" y="168" width="252" height="248" rx="18" fill="#f7f2e7"/>
+    <rect x="108" y="168" width="252" height="248" rx="18" fill="none" stroke="#d9cdb2" stroke-width="6"/>
+    <rect x="136" y="198" width="132" height="30" rx="8" fill="#16324f"/>
+    <rect x="136" y="246" width="196" height="17" rx="8.5" fill="#8fa5ba"/>
+    <rect x="136" y="278" width="196" height="17" rx="8.5" fill="#b7c5d4"/>
+    <rect x="136" y="310" width="120" height="17" rx="8.5" fill="#b7c5d4"/>
+    <rect x="272" y="310" width="60" height="62" rx="10" fill="#f5c04e"/>
+    <rect x="136" y="342" width="120" height="17" rx="8.5" fill="#8fa5ba"/>
+    <rect x="136" y="374" width="92" height="17" rx="8.5" fill="#b7c5d4"/>
+  </g>
+</svg>

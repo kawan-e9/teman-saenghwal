@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 problems = []
 
 for name in ["index.html", "style.css", "app.js", "sw.js", "manifest.json",
-             "icon-192.png", "icon-512.png", "README.md"]:
+             "icon.svg", "icon-192.png", "icon-512.png", "README.md"]:
     if not (ROOT / name).is_file():
         problems.append(f"berkas hilang: {name}")
 
@@ -20,6 +20,21 @@ try:
     for icon in manifest.get("icons", []):
         if not (ROOT / icon["src"].removeprefix("./")).is_file():
             problems.append(f"ikon manifest hilang: {icon['src']}")
+    # Syarat instal PWA Chrome: nama, start_url, display standalone, dan
+    # ikon yang benar-benar ada di repo. Ikon PNG tidak ikut terpush
+    # (snapshot menolak biner), jadi ikon instal wajib icon.svg sizes any.
+    for field in ["name", "short_name", "start_url"]:
+        if not manifest.get(field):
+            problems.append(f"manifest tanpa {field}")
+    if manifest.get("display") != "standalone":
+        problems.append("manifest display bukan standalone")
+    svg_icons = [i for i in manifest.get("icons", [])
+                 if i.get("src", "").endswith("icon.svg")]
+    if not svg_icons:
+        problems.append("manifest tanpa ikon icon.svg")
+    elif svg_icons[0].get("sizes") != "any" or \
+            "maskable" not in svg_icons[0].get("purpose", ""):
+        problems.append("ikon icon.svg harus sizes any + purpose any maskable")
 except Exception as e:  # noqa: BLE001
     problems.append(f"manifest tidak sah: {e}")
 
@@ -91,8 +106,13 @@ if "v1.4" not in html:
     problems.append("versi v1.4 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v6" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v6")
+if "teman-saenghwal-v7" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v7")
+if "./icon.svg" not in sw:
+    problems.append("icon.svg tidak ada di aset sw.js")
+if "icon-192.png" in sw or "icon-512.png" in sw:
+    problems.append("aset sw.js memuat ikon PNG yang tidak ada di repo; "
+                    "cache.addAll akan gagal dan PWA tidak bisa diinstal")
 
 node = shutil.which("node")
 if node:

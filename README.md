@@ -139,8 +139,17 @@ yang sudah tersimpan tidak hilang.
 ## Berkas
 
 - `index.html` struktur, `style.css` tampilan, `app.js` logika,
-  `manifest.json` + `sw.js` + `icon-192.png`/`icon-512.png` untuk PWA.
-  Ikon tidak bertuliskan nama aplikasi, jadi tetap dipakai setelah ganti nama.
+  `manifest.json` + `sw.js` + `icon.svg` untuk PWA yang bisa diinstal.
+  Ikon instal memakai SVG (`sizes: any`, `purpose: any maskable`) karena
+  berkas PNG tidak ikut terpush ke repo; `icon-192.png`/`icon-512.png`
+  tetap disimpan lokal sebagai cadangan dan sumber ikon launcher APK.
+  Aset service worker hanya memuat berkas yang ada di repo — satu aset
+  404 membuat `cache.addAll` gagal total dan PWA tidak bisa diinstal.
+- `app/` + `build-apk.sh`: APK WebView (`id.teman.saenghwal`) seperti
+  aplikasi Wahyu lain, fullscreen native, izin lokasi untuk
+  "Ikuti lokasiku", bridge clipboard/tautan eksternal/file. Keystore
+  `teman-saenghwal-release.keystore` (alias `temansaenghwal`, kata sandi
+  di `.keystore-password`) jangan diganti agar update bisa menimpa.
 - `tools/cek.py` gerbang pra-push: berkas inti ada, nama Teman Saenghwal
   konsisten, manifest sah, aset service worker ada, tab dan pengaturan ada,
   sintaks JS lolos `node --check` bila node tersedia.
