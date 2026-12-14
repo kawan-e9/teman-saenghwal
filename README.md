@@ -1,61 +1,109 @@
 # Teman Saenghwal
 
 생활, kehidupan sehari-hari. Aplikasi web satu halaman Bahasa Indonesia untuk
-berita lokal sekitar tempat tinggalmu di Korea, diterjemahkan dari Bahasa
-Korea. Universal: tiga wilayah bisa diganti label Indonesia dan nama Koreanya
-di panel **Pengaturan wilayah**, tersimpan di localStorage. Bawaan Wahyu:
-Daeso (대소읍), Eumseong (음성군), Geumwang (금왕읍). Buka aplikasi, langsung
-terlihat cuaca wilayah pertama dan berita terbaru per wilayah: wilayah 1 hari
-ini, wilayah 2 hari ini, wilayah 3 hari ini, atau Semua. Filter kategori:
-kebakaran & keselamatan, berita lokal, cuaca & peringatan, acara,
-jalan & transit, sipil.
+berita lokal sekitar tempat tinggalmu, diterjemahkan ke Bahasa Indonesia.
+Universal dua mode, tersimpan di localStorage:
+
+- **Wilayah manual** (bawaan): Daeso (대소읍), Eumseong (음성군), Geumwang
+  (금왕읍). Tiga wilayah bisa diganti label Indonesia dan nama Koreanya di
+  panel **Pengaturan wilayah**.
+- **Ikuti lokasiku** (v1.4): tombol memakai GPS browser dengan izin, lalu
+  reverse geocoding tanpa kunci mengenali kota dan negara saat ini — Ansan,
+  Seoul, Tokyo, atau kota lain. Berita, cuaca, jam, dan bahasa sumber
+  mengikuti lokasi itu: Korea berbahasa Korea, Jepang berbahasa Jepang,
+  Indonesia berbahasa Indonesia, negara lain menyesuaikan edisi dan bahasa.
+  Wilayah manual tidak terhapus dan bisa dipilih lagi kapan pun.
+
+Buka aplikasi, langsung terlihat cuaca wilayah aktif dan berita terbaru per
+wilayah: wilayah 1 hari ini, wilayah 2 hari ini, wilayah 3 hari ini, atau
+Semua. Filter kategori: **peringatan darurat**, kebakaran & keselamatan,
+berita lokal, cuaca & peringatan, acara, jalan & transit, sipil.
 
 Wilayah 2 diperlakukan sebagai kabupaten/kota induk: kueri wilayah 1 dan 3
-digabung dengan nama induk (mis. `음성군 대소읍`) agar tidak tertukar wilayah
-bernama sama, dan kueri keselamatan/sipil memakai nama induk.
+digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
+`東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
+keselamatan/sipil/peringatan darurat memakai nama induk.
 
 ## Sumber data (semua tanpa kunci API)
 
-- **Berita:** Google News RSS edisi Korea (`hl=ko&gl=KR&ceid=KR:ko`) dengan
-  kueri nama Korea dari pengaturan, kueri keselamatan
-  `(화재 OR 소방 OR 사고)`, dan kueri acara/sipil
-  `(행사 OR 축제 OR 군청 OR 도로 OR 버스 OR 날씨)`, dibatasi `when:7d`/`when:3d`.
-  Ini mengagregasi media Korea termasuk media lokal dan kantor berita, jadi
-  tidak perlu RSS per media yang belum tentu ada dan belum tentu hidup.
+- **Berita:** Google News RSS edisi mengikuti negara aktif — Korea
+  `hl=ko&gl=KR&ceid=KR:ko`, Jepang `hl=ja&gl=JP&ceid=JP:ja`, Indonesia
+  `hl=id&gl=ID&ceid=ID:id`, negara lain `hl=<bahasa>&gl=<kode negara>`.
+  Kueri memakai nama lokal wilayah aktif, kueri keselamatan, kueri
+  acara/sipil, dan kueri peringatan darurat (Korea:
+  `(재난문자 OR 긴급재난 OR 호우경보 OR 대설 OR 지진 OR 실종 OR 앰버 OR 산불)`;
+  Jepang: `(緊急速報 OR 警報 OR 地震 OR 津波 OR 行方不明 OR 大雨 OR 洪水 OR 台風)`),
+  dibatasi `when:7d`/`when:3d`. Ini mengagregasi media setempat termasuk
+  media lokal dan kantor berita, jadi tidak perlu RSS per media yang belum
+  tentu ada dan belum tentu hidup.
+- **Lokasi GPS:** `navigator.geolocation` dengan izin pengguna, lalu reverse
+  geocoding tanpa kunci berlapis: BigDataCloud free client API
+  (`api.bigdatacloud.net/data/reverse-geocode-client`, CORS terbuka) dipanggil
+  berbahasa Inggris untuk label terbaca dan berbahasa setempat untuk nama
+  kueri; cadangan Nominatim OpenStreetMap, satu kali per ketukan tombol
+  sesuai kebijakan pemakaian wajar. Koordinat hanya dipakai di HP pengguna
+  untuk wilayah, berita, dan cuaca; aplikasi ini tidak punya server.
 - **Jalur ambil (CORS):** aplikasi statis tidak bisa mengambil RSS lintas
   domain langsung, jadi berlapis: rss2json (RSS ke JSON, CORS terbuka, tanpa
   kunci, maks. 10 item per feed) → AllOrigins (XML mentah) → Codetabs →
   cors.dev. XML diurai di browser dengan DOMParser. Jalur yang berhasil dan
   yang gagal dicatat di panel "Sumber, terjemahan, dan batasannya" di aplikasi.
-- **Terjemahan:** berlapis tanpa kunci, dicoba berurutan per judul:
-  Google Translate endpoint `gtx` (CORS terbuka di Chromium, tidak resmi,
-  bisa dibatasi Google sewaktu-waktu) → MyMemory `ko|id` (kuota anonim
-  5.000 karakter/hari per IP; status kuota dibaca dari body, bukan hanya
-  HTTP) → Lingva instans publik → LibreTranslate instans publik tanpa kunci
-  (`libretranslate.de` dst.; `libretranslate.com` sendiri berbayar).
-  Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi itu. Lima judul
-  diterjemahkan paralel dan tiap kartu diperbarui begitu judulnya jadi,
-  tidak menunggu semuanya selesai. Hasil di-cache di localStorage.
-  Bila semua gagal: ringkasan kata kunci Bahasa Indonesia dari kamus istilah
-  lokal (화재=kebakaran, 소방=pemadam, dst.) plus judul asli Korea, dengan
-  status jujur di kartu. Tidak ada terjemahan karangan.
-- **Lembar baca:** ketuk kartu atau tombol "Baca di sini" membuka lembar
-  baca di dalam aplikasi: judul Indonesia besar, judul asli Korea, sumber,
-  waktu, ringkasan kata kunci, ringkasan RSS yang diterjemahkan saat lembar
-  dibuka (bila ada), dan tombol ke berita asli. Google Translate hanya
-  pilihan kecil, bukan tujuan klik utama.
-- **Cuaca:** Open-Meteo untuk koordinat wilayah pertama, tanpa kunci, CORS
-  terbuka, dengan atribusi di kartu cuaca. Koordinat diganti lewat pencarian
-  nama tempat Open-Meteo Geocoding (tanpa kunci) di pengaturan, atau isian
-  latitude/longitude manual bila pencarian gagal. Mengganti nama Korea
-  wilayah 1 memicu pencarian koordinat otomatis saat disimpan.
+- **Terjemahan:** berlapis tanpa kunci, dicoba berurutan per judul, bahasa
+  sumber mengikuti negara aktif (`ko|id`, `ja|id`, dst.; berita Indonesia
+  tidak diterjemahkan): Google Translate endpoint `gtx` (CORS terbuka di
+  Chromium, tidak resmi, bisa dibatasi Google sewaktu-waktu) → MyMemory
+  (kuota anonim 5.000 karakter/hari per IP; status kuota dibaca dari body,
+  bukan hanya HTTP) → Lingva instans publik → LibreTranslate instans publik
+  tanpa kunci (`libretranslate.de` dst.; `libretranslate.com` sendiri
+  berbayar). Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi itu.
+  Lima judul diterjemahkan paralel dan tiap kartu diperbarui begitu judulnya
+  jadi, tidak menunggu semuanya selesai. Hasil di-cache di localStorage
+  per bahasa sumber. Bila semua gagal: ringkasan kata kunci Bahasa Indonesia
+  dari kamus istilah lokal (화재/火災=kebakaran, 소방/消防=pemadam, dst.)
+  plus judul asli, dengan status jujur di kartu. Tidak ada terjemahan karangan.
+- **Lembar baca "Intinya":** ketuk kartu atau tombol "Baca di sini" membuka
+  lembar baca di dalam aplikasi: judul Indonesia besar, judul asli, lalu
+  intinya saja — apa, di mana, kapan, sumber, kata kunci — dari judul dan
+  ringkasan RSS yang diterjemahkan. Aplikasi juga mencoba mengambil isi
+  artikel lewat proksi yang sama (mengikuti canonical tautan Google News
+  sekali), mengambil paragraf awal, dan menerjemahkannya. Bila isi artikel
+  tidak bisa diambil (paywall, login, halaman persetujuan, proksi gagal),
+  itu dinyatakan apa adanya; yang tampil hanya judul dan ringkasan RSS.
+  Google Translate hanya pilihan kecil, bukan tujuan klik utama.
+- **Peringatan darurat:** kategori dan zona menonjol di atas daftar yang
+  memantau berita peringatan resmi wilayah aktif (재난문자, 긴급재난,
+  호우경보, 대설, 지진, 실종, 앰버 di Korea; 緊急速報, 警報, 地震, 津波,
+  行方不明 di Jepang; padanan setempat di negara lain), diterjemahkan, dan
+  — bila izin notifikasi diberikan — memberi notifikasi browser saat
+  aplikasi terbuka, sekali per peringatan. **Batasan mutlak:** aplikasi web
+  tidak bisa menggantikan peringatan darurat seluler pemerintah yang
+  berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan
+  pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya
+  merangkum dan menerjemahkan beritanya.
+- **Kotak tempel peringatan darurat:** dekat zona peringatan ada kotak
+  "Terjemahkan peringatan darurat". Peringatan 재난문자 yang sudah masuk
+  HP tidak bisa dibaca aplikasi web, jadi teksnya disalin dari aplikasi
+  Pesan dan ditempel di sini: terjemahan Indonesia penuh memakai rantai
+  terjemahan yang sama, plus "Intinya" (bahaya apa, di mana, kapan, harus
+  apa) yang diekstrak lokal dari kata kunci Korea/Jepang/Inggris dan tetap
+  tampil walau terjemahan mesin gagal. Teks tempelan tidak disimpan
+  aplikasi (tidak masuk cache terjemahan).
+- **Cuaca:** Open-Meteo untuk koordinat wilayah aktif (GPS di mode lokasi,
+  wilayah pertama di mode manual), tanpa kunci, CORS terbuka, zona waktu
+  mengikuti lokasi (`timezone=auto`), dengan atribusi di kartu cuaca.
+  Cache cuaca hanya dipakai bila koordinatnya dekat dengan wilayah aktif.
+  Di mode manual koordinat diganti lewat pencarian nama tempat Open-Meteo
+  Geocoding (tanpa kunci) di pengaturan, atau isian latitude/longitude
+  manual bila pencarian gagal.
 
 ## Offline dan kegagalan
 
 Berita terakhir yang berhasil diambil disimpan di localStorage beserta waktu
-ambilnya. Bila offline atau semua jalur gagal, cache itu yang tampil dengan
-penanda "dari cache HP". Bila belum pernah berhasil, tampil pesan jujur
-"Berita belum terambil" — aplikasi tidak mengarang berita. Service worker
+ambilnya dan tanda tangan wilayahnya; cache hanya tampil untuk wilayah yang
+sama, berita Daeso tidak menyamar jadi berita Tokyo. Bila offline atau semua
+jalur gagal, cache itu yang tampil dengan penanda "dari cache HP". Bila belum
+pernah berhasil, tampil pesan jujur "Berita belum terambil" — aplikasi tidak
+mengarang berita. Service worker
 hanya meng-cache aset aplikasi sendiri, bukan respons berita/cuaca/terjemahan.
 Cache masa nama lama Brief Pagi Daeso tetap dibaca sebagai migrasi, termasuk
 pemetaan id wilayah lama ke wilayah1/2/3. Kunci localStorage sengaja tetap
@@ -68,14 +116,25 @@ yang sudah tersimpan tidak hilang.
 - Google News RSS bukan API resmi Google; formatnya bisa berubah sewaktu-waktu.
 - Proksi publik gratis bisa lambat, dibatasi, atau mati; karena itu berlapis,
   tetapi tetap bukan jaminan.
-- Terjemahan mesin judul bisa keliru, terutama nama tempat dan istilah teknis.
-  Judul asli Korea selalu ditampilkan; periksa tautan asli sebelum bertindak,
-  terutama berita kebakaran dan keselamatan.
+- Terjemahan mesin judul dan paragraf awal bisa keliru, terutama nama tempat
+  dan istilah teknis. Judul asli selalu ditampilkan; periksa tautan asli
+  sebelum bertindak, terutama berita kebakaran dan peringatan darurat.
+- Isi artikel sering tidak bisa diambil otomatis (paywall, login, halaman
+  persetujuan Google News, proksi mati); lembar "Intinya" lalu hanya berisi
+  judul dan ringkasan RSS, dinyatakan apa adanya.
+- Peringatan darurat di aplikasi mengikuti berita, jadi bisa terlambat atau
+  tidak muncul sama sekali. Ia bukan sistem peringatan resmi dan tidak
+  menggantikan Cell Broadcast pemerintah/operator.
+- Reverse geocoding bisa salah mengenali distrik di perbatasan wilayah;
+  nama wilayah hasil GPS selalu ditampilkan agar bisa diperiksa, dan mode
+  manual tetap tersedia.
 - Wilayah kecil tidak punya berita baru setiap hari; tab wilayah bisa kosong
   dan itu dinyatakan apa adanya.
-- Kategori dan wilayah ditebak dari kata kunci Korea di judul/deskripsi.
-- Geocoding bisa mengembalikan tempat bernama sama di daerah lain; hasil
-  pencarian ditampilkan untuk dipilih, bukan langsung dipercaya.
+- Kategori dan wilayah ditebak dari kata kunci bahasa setempat di
+  judul/deskripsi.
+- Geocoding pencarian tempat bisa mengembalikan tempat bernama sama di
+  daerah lain; hasil pencarian ditampilkan untuk dipilih, bukan langsung
+  dipercaya.
 
 ## Berkas
 
@@ -88,8 +147,11 @@ yang sudah tersimpan tidak hilang.
 
 ## Uji
 
-Render headless Chromium 412×915: nol pageerror, nama Teman Saenghwal tampil,
-ganti wilayah di pengaturan mengubah tab dan kueri, cache offline tampil.
-Di sandbox pembangunan, jaringan keluar terblokir sehingga jalur eksternal
-gagal di sana (tercatat apa adanya di panel sumber); logika dibuktikan lewat
-mock. Bukti hidupnya adalah membuka aplikasi dari HP/browser dengan internet.
+Render headless Chromium 412×915 dengan mock GPS dan mock sumber: Ansan dan
+Seoul menghasilkan kueri Korea edisi KR, Tokyo menghasilkan kueri Jepang
+edisi JP, terjemahan mock jalan, zona peringatan darurat tampil menonjol,
+lembar "Intinya" terbuka, nol pageerror. Di sandbox pembangunan, jaringan
+keluar terblokir sehingga jalur eksternal gagal di sana (tercatat apa adanya
+di panel sumber); logika dibuktikan lewat mock. Bukti hidupnya adalah
+membuka aplikasi dari HP/browser dengan internet dan mengetuk
+"Ikuti lokasiku".

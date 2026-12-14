@@ -96,3 +96,45 @@ body.reader-open{overflow:hidden}
 .reader-desc{margin:0;font-size:16px;line-height:1.65;color:#22374f}
 .reader-desc-status{margin:8px 0 0;color:#64798f;font-size:13px;line-height:1.5}
 .reader-actions{margin-top:20px}
+
+/* v1.4: mode lokasi, peringatan darurat, lembar inti */
+.mode-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 4px}
+.mode-btn{min-height:52px;border:0;border-radius:14px;padding:10px 12px;font:inherit;font-weight:750;font-size:14.5px;cursor:pointer;background:rgba(13,32,54,.72);color:#eaf2fb;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.mode-btn svg{width:22px;height:22px;flex:0 0 auto}
+.mode-btn.active{background:#ffd166;color:#17263a}
+.mode-btn:disabled{opacity:.65;cursor:wait}
+#notify-btn{grid-column:1/-1;min-height:48px;font-size:13.5px}
+.location-status{grid-column:1/-1;margin:2px 2px 0;color:#e3edf8;font-size:13.5px;line-height:1.5}
+.chip-alert{background:rgba(120,20,16,.85);color:#ffe3e0}
+.chip-alert.active{background:#c62f24;color:#fff}
+.alert-zone{margin:14px 0 4px;background:linear-gradient(160deg,rgba(140,24,18,.94),rgba(96,14,12,.94));border-radius:20px;padding:16px;box-shadow:0 12px 30px rgba(0,0,0,.3)}
+.alert-zone h2{margin:0;font-size:18px;display:flex;align-items:center;gap:9px;color:#fff}
+.alert-zone h2 svg{width:24px;height:24px;flex:0 0 auto}
+.alert-note{margin:8px 0 12px;color:#ffd9d4;font-size:13px;line-height:1.55}
+.alert-item{display:block;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;background:rgba(255,248,246,.97);color:#3d100c;border-radius:14px;padding:13px 14px;margin-top:9px;min-height:52px}
+.alert-item strong{display:block;font-size:16px;line-height:1.4}
+.alert-item span{display:block;margin-top:5px;color:#7a3a32;font-size:13px;line-height:1.45}
+.tag.alert{background:#c62f24;color:#fff}
+.card.is-alert{box-shadow:0 0 0 3px rgba(198,47,36,.75),0 10px 28px rgba(0,0,0,.18)}
+.reader-inti{margin:0;padding-left:20px;color:#22374f;font-size:15.5px;line-height:1.65}
+.reader-inti li{margin:4px 0}
+#reader-article{margin-top:12px;white-space:pre-line}
+
+/* v1.4: kotak tempel terjemahan peringatan darurat (재난문자) */
+.paste-alert{margin:14px 0 4px;background:rgba(248,250,252,.97);color:#2b1410;border-radius:20px;padding:16px;box-shadow:0 10px 28px rgba(0,0,0,.2)}
+.paste-alert h2{margin:0;font-size:18px;display:flex;align-items:center;gap:9px;color:#8c1d18}
+.paste-alert h2 svg{width:24px;height:24px;flex:0 0 auto}
+.paste-alert-note{margin:8px 0 0;color:#6b443c;font-size:13.5px;line-height:1.55}
+.paste-alert-label{display:block;margin:14px 0 6px;font-weight:750;color:#3d100c;font-size:14.5px}
+.paste-alert textarea{width:100%;min-height:124px;border:0;border-radius:14px;padding:12px 14px;font:inherit;font-size:16px;line-height:1.55;color:#16263a;background:#fdeceb;resize:vertical}
+.paste-alert textarea:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(198,47,36,.55)}
+.paste-alert-actions{display:flex;gap:8px;margin-top:12px}
+.paste-alert-btn{flex:1;min-height:56px;border:0;border-radius:14px;padding:12px 16px;font:inherit;font-weight:800;font-size:16.5px;cursor:pointer;background:#c62f24;color:#fff}
+.paste-alert-btn:disabled{opacity:.65;cursor:wait}
+.paste-alert-clear{min-height:56px;border:0;border-radius:14px;padding:12px 16px;font:inherit;font-weight:750;font-size:15px;cursor:pointer;background:#f3ddd9;color:#8c1d18}
+.paste-alert-status{margin:10px 0 0;color:#6b443c;font-size:13.5px;line-height:1.5}
+.paste-alert-status:empty{display:none}
+.paste-alert-result{margin-top:14px;background:#fff7f5;border-radius:16px;padding:14px 16px}
+.paste-alert-result h3{margin:0 0 6px;font-size:16px;color:#8c1d18}
+.paste-alert-result h3+h3,.paste-alert-result .reader-inti+h3{margin-top:16px}
+.paste-alert-translated{margin:0;font-size:16px;line-height:1.65;color:#22374f;white-space:pre-line}

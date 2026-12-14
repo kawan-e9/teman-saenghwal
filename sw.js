@@ -1,7 +1,7 @@
 'use strict';
 /* Cache hanya aset aplikasi sendiri. Berita, cuaca, dan terjemahan tidak di-cache di sini;
    data terakhir disimpan aplikasi di localStorage dengan penanda waktu. */
-var CACHE = 'teman-saenghwal-v4';
+var CACHE = 'teman-saenghwal-v6';
 var ASSETS = ['./index.html', './style.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));

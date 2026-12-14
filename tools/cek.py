@@ -59,15 +59,40 @@ if "geocoding-api.open-meteo.com" not in app:
     problems.append("geocoding Open-Meteo tidak ada di app.js")
 for element_id in ["reader", "reader-backdrop", "reader-close", "reader-title",
                    "reader-original", "reader-meta", "reader-summary",
+                   "reader-inti", "reader-article", "reader-article-status",
                    "reader-desc-wrap", "reader-source", "reader-google"]:
     if f'id="{element_id}"' not in html:
         problems.append(f"lembar baca hilang: {element_id}")
+for element_id in ["locate-btn", "manual-btn", "notify-btn", "location-status",
+                   "alert-zone", "hero-sub"]:
+    if f'id="{element_id}"' not in html:
+        problems.append(f"mode lokasi/peringatan hilang: {element_id}")
+for element_id in ["paste-alert-input", "paste-alert-btn", "paste-alert-clear",
+                   "paste-alert-status", "paste-alert-result", "paste-alert-inti",
+                   "paste-alert-translated", "paste-alert-note"]:
+    if f'id="{element_id}"' not in html:
+        problems.append(f"kotak tempel peringatan hilang: {element_id}")
+if "Terjemahkan peringatan darurat" not in html:
+    problems.append("judul kotak tempel peringatan tidak ada di index.html")
+if 'data-cat="darurat"' not in html:
+    problems.append("chip kategori Peringatan darurat hilang")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '1.3'"]:
+               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '1.4'",
+               "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
+               "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
+               "재난문자", "긴급재난", "호우경보", "앰버",
+               "緊急速報", "警報", "地震", "津波",
+               "JP:ja", "Cell Broadcast",
+               "Notification.requestPermission", "loadArticleInti", "extractArticle",
+               "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
     if marker not in app:
-        problems.append(f"penanda v1.3 hilang di app.js: {marker}")
-if "v1.3" not in html:
-    problems.append("versi v1.3 tidak tampil di index.html")
+        problems.append(f"penanda v1.4 hilang di app.js: {marker}")
+if "v1.4" not in html:
+    problems.append("versi v1.4 tidak tampil di index.html")
+if "Cell Broadcast" not in html:
+    problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
+if "teman-saenghwal-v6" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v6")
 
 node = shutil.which("node")
 if node:

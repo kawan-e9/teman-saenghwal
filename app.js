@@ -1,19 +1,26 @@
 'use strict';
-/* Teman Saenghwal v1.3 — 생활, kehidupan sehari-hari.
-   Berita lokal Korea diterjemahkan ke Bahasa Indonesia, wilayah bisa diganti
-   di pengaturan (bawaan Daeso/Eumseong/Geumwang).
-   Sumber: Google News RSS (Korea) lewat proksi publik berlapis.
-   Terjemahan ko->id tanpa kunci, berlapis dan paralel, kartu diperbarui satu
+/* Teman Saenghwal v1.4 — 생활, kehidupan sehari-hari.
+   Berita sekitar wilayah manual (bawaan Daeso/Eumseong/Geumwang) atau
+   mengikuti GPS pengguna: reverse geocoding tanpa kunci menentukan kota dan
+   negara, edisi serta bahasa berita mengikuti negara itu (Korea, Jepang,
+   Indonesia, lainnya menyesuaikan), judul diterjemahkan ke Bahasa Indonesia.
+   Sumber: Google News RSS lewat proksi publik berlapis.
+   Terjemahan tanpa kunci, berlapis dan paralel, kartu diperbarui satu
    per satu begitu judulnya jadi: Google gtx -> MyMemory -> Lingva ->
    LibreTranslate publik, cache lokal, fallback kamus kata kunci.
-   Klik kartu membuka lembar baca di dalam aplikasi.
+   Klik kartu membuka lembar baca "Intinya" di dalam aplikasi.
+   Kategori Peringatan Darurat memantau berita peringatan resmi wilayah dan
+   menampilkannya menonjol, plus notifikasi browser bila diizinkan saat
+   aplikasi terbuka. Ini TIDAK menggantikan Cell Broadcast pemerintah yang
+   berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '1.3';
+  var APP_VERSION = '1.4';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
   var SETTINGS_KEY = 'teman-senghwal-pengaturan-v1';
+  var ALERT_SEEN_KEY = 'teman-senghwal-peringatan-dilihat-v1';
   /* Kunci lama masa nama Brief Pagi Daeso, dibaca sebagai cadangan migrasi. */
   var OLD_KEYS = { cache: 'brief-pagi-daeso-cache-v1', trans: 'brief-pagi-daeso-terjemahan-v1',
                    weather: 'brief-pagi-daeso-cuaca-v1' };
@@ -29,6 +36,8 @@
      wilayah 3 tetangga. Kueri wilayah 1 dan 3 digabung dengan nama induk
      agar tidak tertukar wilayah bernama sama di daerah lain. */
   var DEFAULT_SETTINGS = {
+    mode: 'manual',
+    location: null,
     regions: [
       { id: 'wilayah1', label: 'Daeso', ko: '대소읍' },
       { id: 'wilayah2', label: 'Eumseong', ko: '음성군' },
@@ -37,23 +46,45 @@
     weather: { label: 'Daeso-eup', lat: 36.9678, lon: 127.5428 }
   };
   function cleanText(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 40); }
+  function validCoord(lat, lon) {
+    return isFinite(lat) && lat >= -90 && lat <= 90 && isFinite(lon) && lon >= -180 && lon <= 180;
+  }
+  function sanitizeLocation(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var lat = Number(raw.lat), lon = Number(raw.lon);
+    var cc = cleanText(raw.countryCode, 2).toUpperCase();
+    if (!validCoord(lat, lon) || !/^[A-Z]{2}$/.test(cc)) return null;
+    var label = cleanText(raw.label, 60), localName = cleanText(raw.localName, 60);
+    if (!label || !localName) return null;
+    return {
+      label: label, localName: localName,
+      parentLabel: cleanText(raw.parentLabel, 60) || label,
+      parentLocal: cleanText(raw.parentLocal, 60) || localName,
+      areaLabel: cleanText(raw.areaLabel, 60) || cleanText(raw.countryName, 60) || cc,
+      areaLocal: cleanText(raw.areaLocal, 60) || cleanText(raw.countryName, 60) || localName,
+      countryCode: cc, countryName: cleanText(raw.countryName, 60) || cc,
+      lat: lat, lon: lon, at: cleanText(raw.at, 40) || null
+    };
+  }
   function sanitizeSettings(raw) {
     var out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     if (!raw || typeof raw !== 'object') return out;
     if (Array.isArray(raw.regions)) {
       raw.regions.slice(0, 3).forEach(function (r, i) {
         if (!r) return;
-        var label = cleanText(r.label), ko = cleanText(r.ko);
+        var label = cleanText(r.label), ko = cleanText(r.ko || r.local);
         if (label) out.regions[i].label = label;
         if (ko) out.regions[i].ko = ko;
       });
     }
     if (raw.weather) {
       var lat = Number(raw.weather.lat), lon = Number(raw.weather.lon);
-      if (isFinite(lat) && lat >= -90 && lat <= 90 && isFinite(lon) && lon >= -180 && lon <= 180) {
+      if (validCoord(lat, lon)) {
         out.weather = { label: cleanText(raw.weather.label) || out.regions[0].label, lat: lat, lon: lon };
       }
     }
+    out.location = sanitizeLocation(raw.location);
+    out.mode = (raw.mode === 'lokasi' && out.location) ? 'lokasi' : 'manual';
     return out;
   }
   function loadSettings() {
@@ -64,37 +95,108 @@
   function saveSettings() {
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
   }
+  /* ---------- Profil negara: edisi berita, bahasa sumber, kata kunci ----------
+     Mode manual selalu Korea. Mode lokasi mengikuti negara hasil GPS:
+     Korea dan Jepang profil penuh, Indonesia tanpa terjemahan, negara lain
+     menyesuaikan edisi Google News dan bahasa sumbernya. */
+  var PROFILES = {
+    KR: { lang: 'ko', langLabel: 'Bahasa Korea', hl: 'ko', gl: 'KR', ceid: 'KR:ko',
+      tz: 'Asia/Seoul', tzLabel: 'KST', countryLabel: 'Korea Selatan',
+      safety: '(화재 OR 소방 OR 사고)',
+      civil: '(행사 OR 축제 OR 군청 OR 시청 OR 도로 OR 버스 OR 날씨)',
+      alert: '(재난문자 OR 긴급재난 OR 호우경보 OR 대설 OR 지진 OR 실종 OR 앰버 OR 산불)',
+      alertTerms: ['재난문자', '긴급재난', '호우경보', '대설', '지진', '실종', '앰버', '산불', '긴급'] },
+    JP: { lang: 'ja', langLabel: 'Bahasa Jepang', hl: 'ja', gl: 'JP', ceid: 'JP:ja',
+      tz: 'Asia/Tokyo', tzLabel: 'JST', countryLabel: 'Jepang',
+      safety: '(火災 OR 消防 OR 事故)',
+      civil: '(イベント OR 祭り OR 市役所 OR 区役所 OR 道路 OR バス OR 天気)',
+      alert: '(緊急速報 OR 警報 OR 地震 OR 津波 OR 行方不明 OR 大雨 OR 洪水 OR 台風)',
+      alertTerms: ['緊急速報', '警報', '地震', '津波', '行方不明', '大雨', '洪水', '台風', '緊急'] },
+    ID: { lang: 'id', langLabel: 'Bahasa Indonesia', hl: 'id', gl: 'ID', ceid: 'ID:id',
+      tz: 'Asia/Jakarta', tzLabel: 'WIB', countryLabel: 'Indonesia',
+      safety: '(kebakaran OR kecelakaan OR pemadam)',
+      civil: '(acara OR festival OR pemda OR jalan OR bus OR cuaca)',
+      alert: '(peringatan dini OR gempa OR banjir OR tsunami OR orang hilang OR evakuasi)',
+      alertTerms: ['peringatan dini', 'gempa', 'banjir', 'tsunami', 'orang hilang', 'evakuasi', 'amber'] }
+  };
+  var LANG_BY_COUNTRY = { CN: 'zh-CN', TW: 'zh-TW', HK: 'zh-TW', TH: 'th', VN: 'vi', MY: 'ms',
+    SG: 'en', PH: 'en', AU: 'en', NZ: 'en', GB: 'en-GB', US: 'en', CA: 'en', DE: 'de', FR: 'fr',
+    ES: 'es', IT: 'it', NL: 'nl', RU: 'ru', IN: 'en', AE: 'ar', SA: 'ar', QA: 'ar', TR: 'tr' };
+  function deviceTz() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Seoul'; }
+    catch (e) { return 'Asia/Seoul'; }
+  }
+  function profileFor(cc) {
+    if (PROFILES[cc]) return PROFILES[cc];
+    var lang = LANG_BY_COUNTRY[cc] || 'en';
+    return { lang: lang, langLabel: 'bahasa setempat (' + lang + ')', hl: lang, gl: cc,
+      ceid: cc + ':' + lang, tz: deviceTz(), tzLabel: '', countryLabel: cc,
+      safety: '(fire OR accident OR emergency)',
+      civil: '(event OR festival OR city hall OR road OR bus OR weather)',
+      alert: '(emergency alert OR amber alert OR earthquake OR tsunami OR missing OR evacuation OR flood warning)',
+      alertTerms: ['emergency alert', 'amber alert', 'earthquake', 'tsunami', 'missing', 'evacuation', 'flood warning'] };
+  }
+  function isLocationMode() { return settings.mode === 'lokasi' && !!settings.location; }
+  function activeProfile() {
+    return isLocationMode() ? profileFor(settings.location.countryCode) : PROFILES.KR;
+  }
+  /* Tiga wilayah aktif: manual dari pengaturan, lokasi dari hasil GPS.
+     Bentuk sama {id,label,local} agar tab, deteksi, dan kueri satu jalur. */
+  function activeRegions() {
+    if (isLocationMode()) {
+      var L = settings.location;
+      return [
+        { id: 'wilayah1', label: L.label, local: L.localName },
+        { id: 'wilayah2', label: L.parentLabel, local: L.parentLocal },
+        /* Wilayah 3 mode lokasi adalah daerah yang lebih luas (provinsi/
+           prefektur/negara), kuerinya berdiri sendiri, bukan induk+luas. */
+        { id: 'wilayah3', label: L.areaLabel, local: L.areaLocal, broad: true }
+      ];
+    }
+    return settings.regions.map(function (r) { return { id: r.id, label: r.label, local: r.ko }; });
+  }
   function regionById(id) {
-    for (var i = 0; i < settings.regions.length; i++) if (settings.regions[i].id === id) return settings.regions[i];
-    return settings.regions[1];
+    var regions = activeRegions();
+    for (var i = 0; i < regions.length; i++) if (regions[i].id === id) return regions[i];
+    return regions[1];
   }
   function regionLabel(id) { return regionById(id).label; }
-  /* Inti nama Korea untuk deteksi di judul: 대소읍 -> 대소, 음성군 -> 음성. */
-  function coreKo(ko) {
-    var token = cleanText(ko).split(/\s+/).pop() || '';
-    var core = token.replace(/(읍|면|동|구|시|군|리)$/, '');
+  /* Inti nama lokal untuk deteksi di judul: 대소읍 -> 대소, 음성군 -> 음성,
+     千代田区 -> 千代田, 東京都 -> 東京, Ansan-si -> Ansan. */
+  function coreLocal(local) {
+    var token = cleanText(local, 60).split(/\s+/).pop() || '';
+    var core = token
+      .replace(/(읍|면|동|구|시|군|리)$/, '')
+      .replace(/(都|道|府|県|市|区|町|村)$/, '')
+      .replace(/-(si|gu|do|gun|eup|myeon|dong)$/i, '')
+      .replace(/\s+(City|District|County|Province|Prefecture)$/i, '');
     return core.length >= 2 ? core : token;
   }
   function regionQuery(region) {
-    var parent = settings.regions[1];
-    if (region.id === parent.id) return region.ko;
-    if (region.ko.indexOf(coreKo(parent.ko)) >= 0) return region.ko;
-    return parent.ko + ' ' + region.ko;
+    var parent = activeRegions()[1];
+    if (region.id === parent.id || region.broad) return region.local;
+    if (region.local.indexOf(coreLocal(parent.local)) >= 0) return region.local;
+    if (parent.local.indexOf(coreLocal(region.local)) >= 0) return region.local;
+    return parent.local + ' ' + region.local;
   }
   function buildFeeds() {
-    var r1 = settings.regions[0], r2 = settings.regions[1], r3 = settings.regions[2];
+    var regions = activeRegions(), p = activeProfile();
+    var r1 = regions[0], r2 = regions[1], r3 = regions[2];
     return [
       { id: 'wilayah1', region: 'wilayah1', label: r1.label, query: regionQuery(r1) + ' when:7d' },
       { id: 'wilayah3', region: 'wilayah3', label: r3.label, query: regionQuery(r3) + ' when:7d' },
       { id: 'wilayah2', region: 'wilayah2', label: r2.label, query: regionQuery(r2) + ' when:3d' },
+      { id: 'darurat', region: 'wilayah2', label: 'Peringatan darurat ' + r2.label, alertFeed: true,
+        query: r2.local + ' ' + p.alert + ' when:3d' },
       { id: 'keselamatan', region: 'wilayah2', label: 'Keselamatan ' + r2.label,
-        query: r2.ko + ' (화재 OR 소방 OR 사고) when:7d' },
+        query: r2.local + ' ' + p.safety + ' when:7d' },
       { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label,
-        query: r2.ko + ' (행사 OR 축제 OR 군청 OR 도로 OR 버스 OR 날씨) when:7d' }
+        query: r2.local + ' ' + p.civil + ' when:7d' }
     ];
   }
   var FEEDS = buildFeeds();
   var CAT_LABEL = {
+    darurat: 'Peringatan darurat',
     keselamatan: 'Kebakaran & keselamatan', lokal: 'Berita lokal', cuaca: 'Cuaca & peringatan',
     acara: 'Acara', jalan: 'Jalan & transit', sipil: 'Sipil'
   };
@@ -121,18 +223,37 @@
     ['예산', 'anggaran', 'sipil'], ['사업', 'proyek/program', 'sipil'],
     ['개장', 'pembukaan', 'lokal'], ['오픈', 'pembukaan', 'lokal'],
     ['주택', 'rumah', 'lokal'], ['아파트', 'apartemen', 'lokal'],
-    ['시장', 'pasar', 'lokal'], ['학교', 'sekolah', 'lokal'], ['병원', 'rumah sakit', 'lokal']
+    ['시장', 'pasar', 'lokal'], ['학교', 'sekolah', 'lokal'], ['병원', 'rumah sakit', 'lokal'],
+    /* Istilah Jepang untuk mode lokasi di Jepang. */
+    ['火災', 'kebakaran', 'keselamatan'], ['消防', 'pemadam kebakaran', 'keselamatan'],
+    ['事故', 'kecelakaan', 'keselamatan'], ['死亡', 'meninggal dunia', 'keselamatan'],
+    ['けが', 'luka-luka', 'keselamatan'], ['避難', 'evakuasi', 'keselamatan'],
+    ['警察', 'polisi', 'keselamatan'], ['工場', 'pabrik', 'lokal'],
+    ['天気', 'cuaca', 'cuaca'], ['寒波', 'gelombang dingin', 'cuaca'],
+    ['大雪', 'salju lebat', 'cuaca'], ['雪', 'salju', 'cuaca'], ['雨', 'hujan', 'cuaca'],
+    ['気温', 'suhu udara', 'cuaca'], ['注意報', 'peringatan cuaca', 'cuaca'],
+    ['イベント', 'acara', 'acara'], ['祭り', 'festival', 'acara'], ['開催', 'diselenggarakan', 'acara'],
+    ['道路', 'jalan', 'jalan'], ['バス', 'bus', 'jalan'], ['交通', 'lalu lintas', 'jalan'],
+    ['工事', 'pekerjaan konstruksi', 'jalan'], ['規制', 'pembatasan/pengaturan', 'jalan'],
+    ['市役所', 'balai kota', 'sipil'], ['区役所', 'kantor distrik', 'sipil'],
+    ['住民', 'warga', 'sipil'], ['支援', 'bantuan/dukungan', 'sipil'],
+    ['住宅', 'rumah', 'lokal'], ['市場', 'pasar', 'lokal'], ['学校', 'sekolah', 'lokal'],
+    ['病院', 'rumah sakit', 'lokal'], ['電車', 'kereta', 'jalan'], ['駅', 'stasiun', 'jalan']
   ];
-  var CAT_PRIORITY = ['keselamatan', 'cuaca', 'jalan', 'acara', 'sipil', 'lokal'];
+  var CAT_PRIORITY = ['darurat', 'keselamatan', 'cuaca', 'jalan', 'acara', 'sipil', 'lokal'];
 
   var state = { items: [], region: 'semua', cat: 'semua', updatedAt: null, fromCache: false, feedLog: [] };
   var els = {};
   ['list', 'status', 'refresh', 'clock', 'today', 'net-badge', 'w-temp', 'w-desc', 'w-detail', 'source-status',
-   'eyebrow', 'weather-place', 'weather-current', 'weather-search', 'weather-search-btn', 'weather-results',
+   'eyebrow', 'hero-sub', 'locate-btn', 'manual-btn', 'notify-btn', 'location-status', 'alert-zone',
+   'paste-alert-input', 'paste-alert-btn', 'paste-alert-clear', 'paste-alert-status',
+   'paste-alert-result', 'paste-alert-inti', 'paste-alert-translated', 'paste-alert-note',
+   'weather-place', 'weather-current', 'weather-search', 'weather-search-btn', 'weather-results',
    'weather-lat', 'weather-lon', 'settings-save', 'settings-reset', 'settings-status',
    'r1-label', 'r1-ko', 'r2-label', 'r2-ko', 'r3-label', 'r3-ko',
    'reader', 'reader-backdrop', 'reader-close', 'reader-tags', 'reader-title', 'reader-original',
-   'reader-meta', 'reader-summary', 'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
+   'reader-meta', 'reader-summary', 'reader-inti', 'reader-article', 'reader-article-status',
+   'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
    'reader-desc-status', 'reader-source', 'reader-google']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
@@ -161,7 +282,10 @@
     }, function (e) { if (t) clearTimeout(t); throw e; });
   }
   function feedUrl(query) {
-    return 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=ko&gl=KR&ceid=KR:ko';
+    var p = activeProfile();
+    return 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) +
+      '&hl=' + encodeURIComponent(p.hl) + '&gl=' + encodeURIComponent(p.gl) +
+      '&ceid=' + encodeURIComponent(p.ceid);
   }
 
   /* ---------- Pengambilan RSS berlapis ---------- */
@@ -229,18 +353,27 @@
 
   function detectRegion(text, fallback) {
     /* Wilayah spesifik dulu, induk terakhir, agar berita desa tidak tertelan kabupaten. */
-    var order = [settings.regions[0], settings.regions[2], settings.regions[1]];
+    var regions = activeRegions();
+    var order = [regions[0], regions[2], regions[1]];
     for (var i = 0; i < order.length; i++) {
-      var core = coreKo(order[i].ko);
+      var core = coreLocal(order[i].local);
       if (core && text.indexOf(core) >= 0) return order[i].id;
     }
     return fallback || 'wilayah2';
+  }
+  function isAlertText(text) {
+    var terms = activeProfile().alertTerms, lower = text.toLowerCase();
+    for (var i = 0; i < terms.length; i++) {
+      if (text.indexOf(terms[i]) >= 0 || lower.indexOf(terms[i].toLowerCase()) >= 0) return true;
+    }
+    return false;
   }
   function detectKeywords(text) {
     var found = [], cats = {};
     KEYWORDS.forEach(function (k) {
       if (text.indexOf(k[0]) >= 0 && found.indexOf(k[1]) < 0) { found.push(k[1]); cats[k[2]] = true; }
     });
+    if (isAlertText(text)) cats.darurat = true;
     var cat = 'lokal';
     for (var i = 0; i < CAT_PRIORITY.length; i++) if (cats[CAT_PRIORITY[i]]) { cat = CAT_PRIORITY[i]; break; }
     return { words: found.slice(0, 5), cat: cat };
@@ -248,7 +381,9 @@
   function splitSource(title, source) {
     var t = stripHtml(title), src = stripHtml(source || '');
     var m = t.match(/^(.*)\s[-–]\s([^-–]{2,40})$/);
-    if (m && /[\uac00-\ud7a3A-Za-z]/.test(m[2])) { if (!src) src = m[2].trim(); t = m[1].trim(); }
+    if (m && /[\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fffA-Za-z]/.test(m[2])) {
+      if (!src) src = m[2].trim(); t = m[1].trim();
+    }
     return { title: t, source: src || 'Google News' };
   }
   function normalize(raw, feed) {
@@ -259,12 +394,21 @@
     var text = parts.title + ' ' + desc;
     var kw = detectKeywords(text);
     var date = raw.pubDate ? new Date(raw.pubDate) : null;
+    var lang = activeProfile().lang;
+    var alreadyId = lang === 'id';
     return {
+      /* titleKo/descKo = judul/deskripsi asli bahasa sumber (nama lama agar
+         cache versi sebelumnya tetap terbaca), apa pun bahasanya. */
       titleKo: parts.title, source: parts.source, link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
       descKo: desc.slice(0, 280), region: detectRegion(text, feed.region),
-      cat: kw.cat, keywords: kw.words, titleId: null, descId: null,
-      transState: 'menunggu', transNote: 'Menerjemahkan judul…'
+      cat: kw.cat, keywords: kw.words, lang: lang,
+      isAlert: kw.cat === 'darurat',
+      titleId: alreadyId ? parts.title : null,
+      descId: alreadyId && desc ? desc.slice(0, 280) : null,
+      articleId: null, articleState: 'belum',
+      transState: alreadyId ? 'ok' : 'menunggu',
+      transNote: alreadyId ? 'Berita Bahasa Indonesia' : 'Menerjemahkan judul…'
     };
   }
   function dedupe(items) {
@@ -297,32 +441,34 @@
       localStorage.setItem(TRANS_KEY, JSON.stringify(c));
     } catch (e) { /* cache penuh: abaikan */ }
   }
-  function hangulRatio(s) {
-    var hangul = (String(s).match(/[\uac00-\ud7a3]/g) || []).length;
-    return hangul / Math.max(1, String(s).length);
+  function scriptRatio(s) {
+    /* Hangul + kana + kanji/hanzi: hasil terjemahan yang masih dominan aksara
+       sumber berarti belum diterjemahkan. */
+    var n = (String(s).match(/[\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
+    return n / Math.max(1, String(s).length);
   }
   function validTranslation(t, source) {
     t = stripHtml(t || '').trim();
     if (!t || t === source) return null;
     if (/QUERY LENGTH|INVALID|QUOTA|MYMEMORY WARNING|YOU USED ALL|TOO MANY REQUESTS/i.test(t)) return null;
-    /* Nama tempat Korea boleh tersisa, tetapi hasil harus dominan Latin. */
-    if (!/[A-Za-z]{3,}/.test(t) || hangulRatio(t) > 0.5) return null;
+    /* Nama tempat setempat boleh tersisa, tetapi hasil harus dominan Latin. */
+    if (!/[A-Za-z]{3,}/.test(t) || scriptRatio(t) > 0.5) return null;
     return t;
   }
   var TRANS_PROVIDERS = [
-    { id: 'google', label: 'Google Translate', run: function (text) {
+    { id: 'google', label: 'Google Translate', run: function (text, lang) {
         /* Endpoint gtx tanpa kunci, CORS terbuka di Chromium. Tidak resmi,
            bisa dibatasi Google sewaktu-waktu, karena itu berlapis di bawah. */
-        var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=id&dt=t&q=' +
-          encodeURIComponent(text);
+        var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
+          encodeURIComponent(lang) + '&tl=id&dt=t&q=' + encodeURIComponent(text);
         return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
           if (!j || !Array.isArray(j[0])) throw new Error('format google');
           return j[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
         });
       } },
-    { id: 'mymemory', label: 'MyMemory', run: function (text) {
+    { id: 'mymemory', label: 'MyMemory', run: function (text, lang) {
         var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 160)) +
-          '&langpair=' + encodeURIComponent('ko|id');
+          '&langpair=' + encodeURIComponent(lang + '|id');
         return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
           /* MyMemory menjawab HTTP 200 juga saat kuota habis; status ada di body. */
           if (!j || Number(j.responseStatus) !== 200) {
@@ -331,11 +477,11 @@
           return j.responseData && j.responseData.translatedText;
         });
       } },
-    { id: 'lingva', label: 'Lingva', run: function (text) {
+    { id: 'lingva', label: 'Lingva', run: function (text, lang) {
         var hosts = ['https://lingva.ml', 'https://translate.plausibility.cloud'];
         function tryHost(i) {
           if (i >= hosts.length) throw new Error('lingva semua gagal');
-          return timeoutFetch(hosts[i] + '/api/v1/ko/id/' + encodeURIComponent(text), 7000)
+          return timeoutFetch(hosts[i] + '/api/v1/' + encodeURIComponent(lang) + '/id/' + encodeURIComponent(text), 7000)
             .then(function (r) { return r.json(); })
             .then(function (j) {
               if (!j || !j.translation) throw new Error('format lingva');
@@ -345,7 +491,7 @@
         }
         return tryHost(0);
       } },
-    { id: 'libre', label: 'LibreTranslate', run: function (text) {
+    { id: 'libre', label: 'LibreTranslate', run: function (text, lang) {
         /* Instans publik tanpa kunci; libretranslate.com sendiri berbayar. */
         var hosts = ['https://libretranslate.de', 'https://translate.argosopentech.com',
                      'https://lt.vern.cc', 'https://translate.terraprint.co'];
@@ -354,7 +500,7 @@
           return timeoutFetch(hosts[i] + '/translate', 7000, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ q: text, source: 'ko', target: 'id', format: 'text' })
+            body: JSON.stringify({ q: text, source: lang, target: 'id', format: 'text' })
           }).then(function (r) { return r.json(); }).then(function (j) {
             if (!j || !j.translatedText) throw new Error('format libre');
             return j.translatedText;
@@ -364,8 +510,14 @@
       } }
   ];
   var providerFails = {};
-  function translateText(text, cache) {
-    var hit = cache[text];
+  function translateText(text, cache, lang, opts) {
+    lang = lang || activeProfile().lang;
+    if (lang === 'id') return Promise.resolve({ text: text, provider: 'asli' });
+    /* opts.noStore: teks tempelan peringatan darurat tidak dibaca/ditulis
+       ke cache terjemahan localStorage. */
+    var noStore = !!(opts && opts.noStore);
+    var cacheKey = lang + '|' + text;
+    var hit = noStore ? null : (cache[cacheKey] || (lang === 'ko' ? cache[text] : null));
     if (hit) {
       var cached = (typeof hit === 'string') ? { text: hit, provider: 'cache' } : hit;
       if (cached && cached.text) return Promise.resolve(cached);
@@ -374,12 +526,12 @@
       if (i >= TRANS_PROVIDERS.length) throw new Error('semua penyedia terjemahan gagal');
       var p = TRANS_PROVIDERS[i];
       if ((providerFails[p.id] || 0) >= 3) return tryProvider(i + 1);
-      return p.run(text).then(function (raw) {
+      return p.run(text, lang).then(function (raw) {
         var t = validTranslation(raw, text);
         if (!t) throw new Error(p.id + ' hasil tidak sah');
         providerFails[p.id] = 0;
         var out = { text: t, provider: p.label };
-        cache[text] = out; saveTransCache(cache);
+        if (!noStore) { cache[cacheKey] = out; saveTransCache(cache); }
         return out;
       }).catch(function () {
         providerFails[p.id] = (providerFails[p.id] || 0) + 1;
@@ -403,15 +555,17 @@
     function worker() {
       if (idx >= queue.length) return Promise.resolve();
       var it = queue[idx++];
-      return translateText(it.titleKo, cache).then(function (out) {
+      return translateText(it.titleKo, cache, it.lang || activeProfile().lang).then(function (out) {
         it.titleId = out.text; it.transState = 'ok';
         it.transNote = 'Terjemahan mesin ' + out.provider;
         okCount++;
       }).catch(function () {
         it.titleId = null; it.transState = 'gagal';
-        it.transNote = 'Terjemahan mesin gagal — ringkasan kata kunci, judul asli Korea di bawah';
+        it.transNote = 'Terjemahan mesin gagal — ringkasan kata kunci, judul asli di bawah';
       }).then(function () {
-        updateCard(it); updateReader(it); saveCacheSoon();
+        updateCard(it); updateReader(it);
+        if (it.cat === 'darurat') renderAlerts();
+        saveCacheSoon();
         return worker();
       });
     }
@@ -422,7 +576,7 @@
   function keywordSummary(it) {
     var bits = [CAT_LABEL[it.cat], regionLabel(it.region)];
     if (it.keywords.length) bits.push('kata kunci: ' + it.keywords.join(', '));
-    return bits.join(' · ') + '. Judul asli Korea tampil di kartu; buka tautan untuk isi lengkap.';
+    return bits.join(' · ') + '. Judul asli tampil di kartu; ketuk kartu untuk intinya.';
   }
 
   /* ---------- Cuaca Open-Meteo + langit ---------- */
@@ -440,20 +594,30 @@
       Math.round(w.max) + '°C · angin ' + Math.round(w.wind) + ' km/jam · ' + note;
     drawSky();
   }
+  function activeWeather() {
+    if (isLocationMode()) {
+      return { label: settings.location.label, lat: settings.location.lat, lon: settings.location.lon };
+    }
+    return settings.weather;
+  }
   function loadWeather() {
-    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + settings.weather.lat + '&longitude=' + settings.weather.lon +
+    var w0 = activeWeather();
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + w0.lat + '&longitude=' + w0.lon +
       '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m' +
-      '&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul&forecast_days=1';
+      '&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1';
     return timeoutFetch(url, 8000).then(function (r) { return r.json(); }).then(function (j) {
       var w = { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, code: j.current.weather_code,
         wind: j.current.wind_speed_10m, max: j.daily.temperature_2m_max[0], min: j.daily.temperature_2m_min[0],
-        at: new Date().toISOString() };
+        lat: w0.lat, lon: w0.lon, place: w0.label, at: new Date().toISOString() };
       try { localStorage.setItem(WEATHER_KEY, JSON.stringify(w)); } catch (e) {}
       showWeather(w, 'Open-Meteo, baru diambil');
     }).catch(function () {
       try {
         var w = JSON.parse(lsGet(WEATHER_KEY, OLD_KEYS.weather) || 'null');
-        if (w) { showWeather(w, 'Open-Meteo, dari cache ' + fmtTime(w.at)); return; }
+        /* Cache cuaca tempat lain tidak boleh menyamar jadi cuaca di sini. */
+        if (w && Math.abs((w.lat || 0) - w0.lat) < 0.5 && Math.abs((w.lon || 0) - w0.lon) < 0.5) {
+          showWeather(w, 'Open-Meteo, dari cache ' + fmtTime(w.at)); return;
+        }
       } catch (e) {}
       els['w-desc'].textContent = 'cuaca belum terambil';
       els['w-detail'].textContent = 'Periksa koneksi, lalu muat ulang. Sumber: Open-Meteo';
@@ -505,17 +669,20 @@
   /* ---------- Render ---------- */
   function fmtTime(iso) {
     if (!iso) return 'waktu tidak diketahui';
+    var p = activeProfile();
     var d = new Date(iso), now = new Date();
     var diff = Math.round((now - d) / 60000);
-    var jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
-    var tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Seoul' });
-    if (diff >= 0 && diff < 60) return diff <= 1 ? 'baru saja · ' + jam + ' KST' : diff + ' menit lalu · ' + jam + ' KST';
-    if (diff >= 60 && diff < 1440) return Math.floor(diff / 60) + ' jam lalu · ' + jam + ' KST';
-    return tgl + ' · ' + jam + ' KST';
+    var jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: p.tz });
+    var tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: p.tz });
+    var suffix = p.tzLabel ? ' ' + p.tzLabel : '';
+    if (diff >= 0 && diff < 60) return diff <= 1 ? 'baru saja · ' + jam + suffix : diff + ' menit lalu · ' + jam + suffix;
+    if (diff >= 60 && diff < 1440) return Math.floor(diff / 60) + ' jam lalu · ' + jam + suffix;
+    return tgl + ' · ' + jam + suffix;
   }
   function isToday(iso) {
     if (!iso) return false;
-    var f = function (d) { return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); };
+    var tz = activeProfile().tz;
+    var f = function (d) { return d.toLocaleDateString('en-CA', { timeZone: tz }); };
     return f(new Date(iso)) === f(new Date());
   }
   function filtered() {
@@ -528,13 +695,15 @@
     return it.titleId || keywordSummary(it).split('. ')[0];
   }
   function cardHtml(it, idx) {
-    var googleTrans = 'https://translate.google.com/?sl=ko&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
-    return '<article class="card" data-idx="' + idx + '" tabindex="0" role="button" ' +
+    var lang = it.lang || activeProfile().lang;
+    var googleTrans = 'https://translate.google.com/?sl=' + encodeURIComponent(lang) +
+      '&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
+    return '<article class="card' + (it.cat === 'darurat' ? ' is-alert' : '') + '" data-idx="' + idx + '" tabindex="0" role="button" ' +
       'aria-label="Baca terjemahan: ' + esc(cardTitle(it)) + '">' +
       '<div class="card-top"><span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
-      '<span class="tag' + (it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span></div>' +
+      '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span></div>' +
       '<h2 class="card-title">' + esc(cardTitle(it)) + '</h2>' +
-      '<p class="original" lang="ko">' + esc(it.titleKo) + '</p>' +
+      '<p class="original" lang="' + esc(lang) + '">' + esc(it.titleKo) + '</p>' +
       '<p class="summary card-summary">' + esc(it.titleId ? keywordSummary(it)
         : 'Judul di atas adalah ringkasan kata kunci, bukan terjemahan kalimat penuh.') + '</p>' +
       '<div class="meta"><span>' + esc(it.source) + '</span><span>' + esc(fmtTime(it.date)) + '</span>' +
@@ -560,8 +729,88 @@
     card.setAttribute('aria-label', 'Baca terjemahan: ' + cardTitle(it));
   }
 
-  /* ---------- Lembar baca di dalam aplikasi ---------- */
+  /* ---------- Lembar baca "Intinya" di dalam aplikasi ----------
+     Klik berita menampilkan intinya saja: apa, di mana, kapan, sumber, dari
+     judul + ringkasan RSS yang diterjemahkan. Bila isi artikel bisa diambil
+     lewat proksi yang sama, paragraf awalnya diambil dan diterjemahkan.
+     Bila gagal (paywall, login, halaman persetujuan, proksi mati), itu
+     dinyatakan apa adanya. Isi tidak pernah dikarang. */
   var readerItem = null;
+  function extractArticle(html, baseUrl) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,iframe')
+      .forEach(function (n) { n.remove(); });
+    var paras = [], seen = {};
+    doc.querySelectorAll('article p, main p, p').forEach(function (p) {
+      var t = (p.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t.length < 50 || seen[t]) return;
+      if (/cookie|subscribe|sign in|log in|구독|로그인|쿠키|購読|ログイン/i.test(t)) return;
+      seen[t] = true; paras.push(t);
+    });
+    var text = paras.slice(0, 3).join('\n\n').slice(0, 1000);
+    var canonical = '';
+    var link = doc.querySelector('link[rel="canonical"]');
+    var og = doc.querySelector('meta[property="og:url"]');
+    if (link && link.getAttribute('href')) canonical = link.getAttribute('href');
+    else if (og && og.getAttribute('content')) canonical = og.getAttribute('content');
+    if (canonical && baseUrl) {
+      try { canonical = new URL(canonical, baseUrl).href; } catch (e) { canonical = ''; }
+    }
+    return { text: text, canonical: canonical };
+  }
+  function fetchViaProxies(url) {
+    var attempts = [
+      'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
+      'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
+      'https://proxy.cors.dev/' + url
+    ];
+    function tryNext(i) {
+      if (i >= attempts.length) throw new Error('semua proksi artikel gagal');
+      return timeoutFetch(attempts[i], 10000).then(function (r) { return r.text(); })
+        .then(function (t) {
+          if (!t || t.length < 200) throw new Error('artikel kosong');
+          return t;
+        }).catch(function () { return tryNext(i + 1); });
+    }
+    return tryNext(0);
+  }
+  function translateLong(text, lang) {
+    /* Pecah per paragraf agar batas penyedia tidak terlampaui. */
+    var cache = loadTransCache();
+    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 3);
+    return parts.reduce(function (chain, part) {
+      return chain.then(function (acc) {
+        return translateText(part.slice(0, 450), cache, lang).then(function (out) {
+          acc.push(out.text); return acc;
+        });
+      });
+    }, Promise.resolve([])).then(function (acc) { return acc.join('\n\n'); });
+  }
+  function loadArticleInti(it) {
+    if (it.articleState === 'ok' || it.articleState === 'memuat') return;
+    it.articleState = 'memuat';
+    if (readerItem === it) fillReader(it);
+    fetchViaProxies(it.link).then(function (html) {
+      var got = extractArticle(html, it.link);
+      if (got.text.length >= 120) return got.text;
+      /* Tautan Google News sering halaman pengalih; ikuti canonical-nya sekali. */
+      if (got.canonical && got.canonical !== it.link && /^https?:/.test(got.canonical)) {
+        return fetchViaProxies(got.canonical).then(function (html2) {
+          return extractArticle(html2, got.canonical).text;
+        });
+      }
+      return got.text;
+    }).then(function (text) {
+      if (!text || text.length < 120) throw new Error('isi artikel tidak terambil');
+      return translateLong(text, it.lang || activeProfile().lang);
+    }).then(function (translated) {
+      it.articleId = translated; it.articleState = 'ok'; saveCacheSoon();
+      if (readerItem === it) fillReader(it);
+    }).catch(function () {
+      it.articleState = 'gagal';
+      if (readerItem === it) fillReader(it);
+    });
+  }
   function openReader(idx) {
     var it = state.items[idx];
     if (!it) return;
@@ -574,38 +823,63 @@
     /* Deskripsi RSS diterjemahkan saat lembar dibuka, bila ada dan beda judul. */
     if (it.descKo && !it.descId && it.descKo !== it.titleKo) {
       els['reader-desc-status'].textContent = 'Menerjemahkan ringkasan…';
-      translateText(it.descKo.slice(0, 280), loadTransCache()).then(function (out) {
-        it.descId = out.text; saveCacheSoon();
-        if (readerItem === it) fillReader(it);
-      }).catch(function () {
-        if (readerItem === it) {
-          els['reader-desc-status'].textContent =
-            'Ringkasan belum bisa diterjemahkan mesin; teks asli Korea tampil di bawah.';
-        }
-      });
+      translateText(it.descKo.slice(0, 280), loadTransCache(), it.lang || activeProfile().lang)
+        .then(function (out) {
+          it.descId = out.text; saveCacheSoon();
+          if (readerItem === it) fillReader(it);
+        }).catch(function () {
+          if (readerItem === it) {
+            els['reader-desc-status'].textContent =
+              'Ringkasan belum bisa diterjemahkan mesin; teks asli tampil di bawah.';
+          }
+        });
     }
+    loadArticleInti(it);
   }
   function fillReader(it) {
+    var lang = it.lang || activeProfile().lang;
     els['reader-tags'].innerHTML =
       '<span class="tag region">' + esc(regionLabel(it.region)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
-      '<span class="tag' + (it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span>';
+      '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span>';
     els['reader-title'].textContent = cardTitle(it);
     els['reader-original'].textContent = it.titleKo;
+    els['reader-original'].setAttribute('lang', lang);
     els['reader-meta'].textContent = it.source + ' · ' + fmtTime(it.date) + ' · ' +
       (it.transNote || 'Menerjemahkan judul…');
     els['reader-summary'].textContent = keywordSummary(it);
+    var inti = [
+      'Apa: ' + (it.titleId || cardTitle(it)),
+      'Di mana: ' + regionLabel(it.region) + (isLocationMode() ? ', ' + settings.location.countryName : ''),
+      'Kapan: ' + fmtTime(it.date),
+      'Sumber: ' + it.source + ' · kategori ' + CAT_LABEL[it.cat]
+    ];
+    if (it.keywords && it.keywords.length) inti.push('Kata kunci: ' + it.keywords.join(', '));
+    els['reader-inti'].innerHTML = inti.map(function (line) {
+      return '<li>' + esc(line) + '</li>';
+    }).join('');
+    els['reader-article'].textContent = it.articleId || '';
+    els['reader-article-status'].textContent =
+      it.articleState === 'ok'
+        ? 'Paragraf awal artikel, terjemahan mesin. Isi lengkap ada di berita asli.'
+        : it.articleState === 'memuat'
+          ? 'Mengambil isi artikel untuk diringkas intinya…'
+          : it.articleState === 'gagal'
+            ? 'Isi artikel tidak bisa diambil otomatis (paywall, login, atau proksi gagal). ' +
+              'Yang tampil di atas hanya inti dari judul dan ringkasan RSS — bukan isi karangan.'
+            : '';
     var hasDesc = !!(it.descKo && it.descKo !== it.titleKo);
     els['reader-desc-wrap'].hidden = !hasDesc;
     if (hasDesc) {
       els['reader-desc'].textContent = it.descId || '';
       els['reader-desc-original'].textContent = it.descKo;
+      els['reader-desc-original'].setAttribute('lang', lang);
       els['reader-desc-status'].textContent = it.descId
         ? 'Ringkasan dari RSS, terjemahan mesin. Isi lengkap ada di berita asli.'
         : 'Ringkasan dari RSS; terjemahannya menyusul di sini.';
     }
     els['reader-source'].href = it.link;
-    els['reader-google'].href = 'https://translate.google.com/?sl=ko&tl=id&op=translate&text=' +
-      encodeURIComponent(it.titleKo);
+    els['reader-google'].href = 'https://translate.google.com/?sl=' + encodeURIComponent(lang) +
+      '&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
   }
   function updateReader(it) {
     if (readerItem === it && !els.reader.hidden) fillReader(it);
@@ -617,7 +891,264 @@
     document.body.classList.remove('reader-open');
   }
 
+  /* ---------- Peringatan darurat ----------
+     Yang jujur bisa dilakukan aplikasi web: memantau berita peringatan resmi
+     wilayah (재난문자/긴급재난, 緊急速報/警報, dst.), menampilkannya
+     menonjol, menerjemahkannya, dan memberi notifikasi browser saat aplikasi
+     terbuka bila izin diberikan. Bunyi peringatan yang menembus mode silent
+     adalah Cell Broadcast operator/pemerintah; aplikasi web tidak punya
+     akses ke jalur itu dan tidak menggantikannya. */
+  function alertItems() {
+    var cutoff = Date.now() - 72 * 3600 * 1000;
+    return state.items.filter(function (it) {
+      return it.cat === 'darurat' && (!it.date || new Date(it.date).getTime() >= cutoff);
+    }).slice(0, 3);
+  }
+  function alertKey(it) { return (it.titleKo || '') + '|' + (it.date || ''); }
+  function loadAlertSeen() {
+    try { return JSON.parse(localStorage.getItem(ALERT_SEEN_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function notifyNewAlerts() {
+    var alerts = alertItems();
+    if (!alerts.length) return;
+    var seen = loadAlertSeen();
+    var fresh = alerts.filter(function (it) { return seen.indexOf(alertKey(it)) < 0; });
+    if (!fresh.length) return;
+    if ('Notification' in window && Notification.permission === 'granted') {
+      fresh.forEach(function (it) {
+        try {
+          new Notification('Peringatan darurat — ' + regionLabel(it.region), {
+            body: it.titleId || it.titleKo, tag: 'teman-saenghwal-' + alertKey(it)
+          });
+        } catch (e) { /* notifikasi gagal: banner tetap tampil */ }
+      });
+    }
+    /* Tandai sudah ditampilkan agar tidak berulang tiap muat ulang. */
+    var merged = seen.concat(fresh.map(alertKey)).slice(-60);
+    try { localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(merged)); } catch (e) {}
+  }
+  function renderAlerts() {
+    var alerts = alertItems();
+    var zone = els['alert-zone'];
+    if (!alerts.length) { zone.hidden = true; zone.innerHTML = ''; return; }
+    zone.hidden = false;
+    zone.innerHTML =
+      '<h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+      'Peringatan darurat di sekitar ' + esc(regionLabel('wilayah2')) + '</h2>' +
+      '<p class="alert-note">Dari berita peringatan resmi wilayahmu, diterjemahkan mesin. ' +
+      'Ini bukan pengganti peringatan seluler pemerintah yang berbunyi walau HP silent — ' +
+      'itu Cell Broadcast operator/pemerintah. Ketuk untuk intinya, periksa sumber asli sebelum bertindak.</p>' +
+      alerts.map(function (it) {
+        var idx = state.items.indexOf(it);
+        return '<button type="button" class="alert-item" data-alert-idx="' + idx + '">' +
+          '<strong>' + esc(it.titleId || cardTitle(it)) + '</strong>' +
+          '<span>' + esc(it.source) + ' · ' + esc(fmtTime(it.date)) + ' · ' + esc(it.titleKo) + '</span></button>';
+      }).join('');
+    zone.querySelectorAll('[data-alert-idx]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openReader(Number(btn.getAttribute('data-alert-idx'))); });
+    });
+  }
+  /* ---------- Kotak tempel peringatan darurat ----------
+     재난문자 Cell Broadcast tidak bisa dibaca aplikasi web; Wahyu menyalin
+     teksnya dari aplikasi Pesan dan menempelnya di sini. Terjemahan penuh
+     memakai rantai translateText yang sama (tanpa disimpan ke cache),
+     intinya diekstrak lokal dari kata kunci Korea/Jepang/Inggris. */
+  var ALERT_HAZARDS = [
+    [['호우', '폭우', '집중호우', '大雨', '豪雨', 'heavy rain', 'downpour'], 'hujan lebat'],
+    [['홍수', '침수', '범람', '洪水', '浸水', '氾濫', 'flood'], 'banjir'],
+    [['태풍', '台風', 'typhoon', 'hurricane'], 'topan'],
+    [['토네이도', '竜巻', 'tornado'], 'puting beliung'],
+    [['강풍', '돌풍', '暴風', '強風', 'strong wind', 'gale'], 'angin kencang'],
+    [['대설', '폭설', '大雪', '暴風雪', 'blizzard', 'heavy snow'], 'salju lebat'],
+    [['한파', '寒波', 'cold wave'], 'gelombang dingin'],
+    [['폭염', '猛暑', '熱中症', 'heat wave', 'heatwave'], 'gelombang panas'],
+    [['지진', '地震', 'earthquake'], 'gempa bumi'],
+    [['쓰나미', '해일', '津波', 'tsunami'], 'tsunami'],
+    [['산불', '화재', '火災', '山火事', 'wildfire'], 'kebakaran'],
+    [['산사태', '토사', '土砂災害', 'landslide'], 'tanah longsor'],
+    [['실종', '앰버', '行方不明', 'amber alert', 'missing child'], 'orang hilang'],
+    [['미세먼지', '황사', '黄砂', 'fine dust'], 'debu halus'],
+    [['감염병', '전염병', '感染症', 'infectious'], 'wabah penyakit'],
+    [['정전', '停電', 'power outage', 'blackout'], 'pemadaman listrik'],
+    [['단수', '断水'], 'air mati'],
+    [['가스누출', '가스 누출', 'ガス漏れ', 'gas leak'], 'kebocoran gas'],
+    [['붕괴', '倒壊', 'collapse'], 'bangunan runtuh'],
+    [['폭발', '爆発', 'explosion'], 'ledakan'],
+    [['공습', '민방위', '空襲', 'air raid'], 'serangan udara / pertahanan sipil'],
+    [['테러', 'テロ', 'terror'], 'teror'],
+    [['경보', '警報', 'warning'], 'peringatan serius'],
+    [['주의보', '注意報', 'advisory'], 'peringatan cuaca']
+  ];
+  var ALERT_ACTIONS = [
+    [['대피소', '避難所', 'shelter'], 'menuju tempat evakuasi yang ditentukan'],
+    [['대피', '避難', 'evacuat'], 'evakuasi ke tempat aman'],
+    [['높은 곳', '고지대', '高い所', '高台', 'higher ground'], 'naik ke tempat yang lebih tinggi'],
+    [['실내', '屋内', 'indoors'], 'berlindung di dalam ruangan'],
+    [['외출 자제', '외출을 자제', '외출하지', '外出を控え', 'stay home'], 'jangan keluar rumah bila tidak perlu'],
+    [['하천', '계곡', '川に近づ', '河川'], 'jangan mendekati sungai dan lembah'],
+    [['저지대', '低地'], 'jauhi daerah rendah yang rawan banjir'],
+    [['운전 자제', '운전을 자제', 'do not drive'], 'jangan berkendara'],
+    [['창문을 닫', '창문 닫', '窓を閉め'], 'tutup jendela rapat-rapat'],
+    [['가스 차단', '가스밸브', 'ガスの元栓'], 'matikan/tutup gas'],
+    [['전원 차단', '차단기'], 'matikan listrik dari panel'],
+    [['대중교통', '公共交通'], 'gunakan transportasi umum'],
+    [['주의하시기', '유의하시기', '주의해', 'ご注意', '注意して', 'be careful', 'caution'],
+      'berhati-hati dan pantau info resmi setempat'],
+    [['확인하시기', '확인해', 'ご確認', 'check'], 'periksa info resmi setempat']
+  ];
+  function detectAlertLang(text) {
+    var hangul = (text.match(/[\uac00-\ud7a3]/g) || []).length;
+    var kana = (text.match(/[\u3040-\u30ff]/g) || []).length;
+    var kanji = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+    if (kana > 0) return 'ja';
+    if (hangul > 0) return 'ko';
+    if (kanji > 0) return 'ja';
+    if (/\b(peringatan|banjir|gempa|evakuasi|kebakaran|hujan lebat|warga)\b/i.test(text) &&
+        !/\b(warning|alert|evacuate|flood|earthquake)\b/i.test(text)) return 'id';
+    return 'en';
+  }
+  function alertMatches(text, table) {
+    var lower = text.toLowerCase(), found = [];
+    table.forEach(function (row) {
+      for (var i = 0; i < row[0].length; i++) {
+        if (lower.indexOf(row[0][i].toLowerCase()) >= 0) {
+          if (found.indexOf(row[1]) < 0) found.push(row[1]);
+          break;
+        }
+      }
+    });
+    return found;
+  }
+  function extractAlertInti(text) {
+    var hazards = alertMatches(text, ALERT_HAZARDS);
+    /* Buang label umum bila bahaya spesifik sudah ketemu. */
+    if (hazards.length > 1) {
+      hazards = hazards.filter(function (h) {
+        return h !== 'peringatan serius' && h !== 'peringatan cuaca';
+      });
+    }
+    var places = [];
+    var sender = text.match(/^\s*[\[【]([^\]】]{2,30})[\]】]/);
+    if (sender) places.push(sender[1].trim());
+    /* Akhiran wilayah harus diikuti partikel/spasi/tanda baca agar kata
+       seperti 대피하시기 (silakan evakuasi) tidak tertangkap sebagai tempat. */
+    var placeRe = /[\uac00-\ud7a3]{2,}(?:읍|면|동|리|구|시|군)(?=[\s,.\]】은는이가을를에의로도에서]|$)|[\u4e00-\u9fff\u3040-\u30ff]{2,}(?:市|区|町|村|県|府|都)(?=[\s,、。】にのはがで内]|$)/g;
+    var m;
+    while ((m = placeRe.exec(text)) !== null && places.length < 5) {
+      if (places.indexOf(m[0]) < 0) places.push(m[0]);
+    }
+    var times = [];
+    [['오늘', 'hari ini'], ['내일', 'besok'], ['모레', 'lusa'], ['새벽', 'dini hari'],
+     ['오전', 'pagi'], ['오후', 'sore'], ['밤', 'malam'], ['지금', 'sekarang'],
+     ['今日', 'hari ini'], ['明日', 'besok'], ['今夜', 'malam ini'], ['現在', 'sekarang'],
+     ['today', 'hari ini'], ['tomorrow', 'besok'], ['tonight', 'malam ini']]
+      .forEach(function (pair) {
+        if (text.toLowerCase().indexOf(pair[0].toLowerCase()) >= 0 &&
+            times.indexOf(pair[1]) < 0) times.push(pair[1]);
+      });
+    var clock = text.match(/\d{1,2}:\d{2}(?:\s*[AP]M)?|\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}\s*時(?:\s*\d{1,2}\s*分)?/g);
+    if (clock) clock.slice(0, 3).forEach(function (c) {
+      if (times.indexOf(c) < 0) times.push(c.replace(/\s+/g, ''));
+    });
+    var actions = alertMatches(text, ALERT_ACTIONS);
+    return [
+      'Bahaya apa: ' + (hazards.length ? hazards.join(', ')
+        : 'peringatan darurat (jenis bahaya tidak dikenali dari kata kunci — baca terjemahan penuh di bawah)'),
+      'Di mana: ' + (places.length ? places.join(', ')
+        : 'tidak disebut jelas di teks — anggap berlaku untuk wilayahmu saat ini'),
+      'Kapan: ' + (times.length ? times.join(', ') : 'tidak disebut jelas di teks'),
+      'Harus apa: ' + (actions.length ? actions.join('; ')
+        : 'ikuti arahan resmi di teks dan pantau info pemerintah setempat')
+    ];
+  }
+  function chunkAlertText(text) {
+    var parts = [], buf = '';
+    text.split(/\n+/).forEach(function (para) {
+      para.split(/(?<=[.!?。])\s+/).forEach(function (sent) {
+        if ((buf + ' ' + sent).length > 380 && buf) { parts.push(buf.trim()); buf = sent; }
+        else buf = buf ? buf + ' ' + sent : sent;
+        while (buf.length > 380) { parts.push(buf.slice(0, 380)); buf = buf.slice(380); }
+      });
+      if (buf) { parts.push(buf.trim()); buf = ''; }
+    });
+    return parts.filter(Boolean).slice(0, 8);
+  }
+  function translateAlertPaste() {
+    var text = String(els['paste-alert-input'].value || '').trim();
+    var btn = els['paste-alert-btn'];
+    if (!text) {
+      els['paste-alert-status'].textContent =
+        'Kotaknya masih kosong. Salin teks peringatan dari aplikasi Pesan, lalu tempel di sini.';
+      els['paste-alert-input'].focus();
+      return;
+    }
+    var lang = detectAlertLang(text);
+    /* Intinya diekstrak lokal, tampil apa pun hasil terjemahan mesinnya. */
+    els['paste-alert-inti'].innerHTML = extractAlertInti(text).map(function (line) {
+      return '<li>' + esc(line) + '</li>';
+    }).join('');
+    els['paste-alert-result'].hidden = false;
+    if (lang === 'id') {
+      els['paste-alert-translated'].textContent = text;
+      els['paste-alert-note'].textContent = 'Teksnya sudah Bahasa Indonesia, tidak diterjemahkan.';
+      els['paste-alert-status'].textContent = 'Selesai. Intinya di atas, teks penuh di bawah.';
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Menerjemahkan…';
+    els['paste-alert-status'].textContent = 'Menerjemahkan…';
+    els['paste-alert-translated'].textContent = '';
+    els['paste-alert-note'].textContent = '';
+    var providers = [];
+    chunkAlertText(text).reduce(function (chain, part) {
+      return chain.then(function (acc) {
+        return translateText(part, {}, lang, { noStore: true }).then(function (out) {
+          if (providers.indexOf(out.provider) < 0) providers.push(out.provider);
+          acc.push(out.text); return acc;
+        });
+      });
+    }, Promise.resolve([])).then(function (acc) {
+      els['paste-alert-translated'].textContent = acc.join('\n');
+      els['paste-alert-note'].textContent =
+        'Terjemahan mesin ' + providers.join(', ') +
+        '. Teks tempelanmu tidak disimpan aplikasi. Bila ada yang janggal, percayai teks aslinya.';
+      els['paste-alert-status'].textContent = 'Selesai. Intinya di atas, terjemahan penuh di bawah.';
+    }).catch(function () {
+      els['paste-alert-translated'].textContent = text;
+      els['paste-alert-note'].textContent =
+        'Terjemahan mesin gagal (semua penyedia tidak menjawab) — yang tampil teks aslinya. ' +
+        'Intinya di atas tetap diekstrak dari kata kunci di teks itu.';
+      els['paste-alert-status'].textContent = 'Terjemahan gagal, intinya tetap tampil di atas.';
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = 'Terjemahkan';
+    });
+  }
+  function clearAlertPaste() {
+    els['paste-alert-input'].value = '';
+    els['paste-alert-result'].hidden = true;
+    els['paste-alert-inti'].innerHTML = '';
+    els['paste-alert-translated'].textContent = '';
+    els['paste-alert-note'].textContent = '';
+    els['paste-alert-status'].textContent = '';
+    els['paste-alert-input'].focus();
+  }
+  function updateNotifyBtn() {
+    var btn = els['notify-btn'];
+    if (!('Notification' in window)) {
+      btn.textContent = 'Notifikasi peringatan tidak didukung browser ini';
+      btn.disabled = true;
+    } else if (Notification.permission === 'granted') {
+      btn.textContent = 'Notifikasi peringatan aktif (saat aplikasi terbuka)';
+    } else if (Notification.permission === 'denied') {
+      btn.textContent = 'Notifikasi ditolak — ubah di pengaturan browser';
+    } else {
+      btn.textContent = 'Aktifkan notifikasi peringatan';
+    }
+  }
+
   function render() {
+    renderAlerts();
     var items = filtered();
     var regionName = state.region === 'semua' ? 'Semua wilayah' : regionLabel(state.region) + ' hari ini';
     if (!state.items.length) {
@@ -645,17 +1176,34 @@
     els['net-badge'].className = 'badge' + (navigator.onLine ? '' : ' offline');
   }
 
+  function cacheSignature() {
+    /* Cache berita hanya sah untuk wilayah yang sama; berita Daeso tidak
+       boleh tampil menyamar sebagai berita Tokyo. */
+    if (isLocationMode()) {
+      var L = settings.location;
+      return 'lokasi|' + L.countryCode + '|' + L.localName + '|' + L.parentLocal;
+    }
+    return 'manual|' + settings.regions.map(function (r) { return r.ko; }).join('|');
+  }
   function saveCache() {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ items: state.items, updatedAt: state.updatedAt }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        items: state.items, updatedAt: state.updatedAt, signature: cacheSignature()
+      }));
     } catch (e) { /* abaikan */ }
   }
   function loadCache() {
     try {
       var c = JSON.parse(lsGet(CACHE_KEY, OLD_KEYS.cache) || 'null');
       if (c && Array.isArray(c.items) && c.items.length) {
+        if (c.signature && c.signature !== cacheSignature()) return false;
         var oldRegion = { daeso: 'wilayah1', eumseong: 'wilayah2', geumwang: 'wilayah3' };
-        c.items.forEach(function (it) { if (oldRegion[it.region]) it.region = oldRegion[it.region]; });
+        c.items.forEach(function (it) {
+          if (oldRegion[it.region]) it.region = oldRegion[it.region];
+          if (!it.lang) it.lang = activeProfile().lang;
+          if (it.cat === 'darurat') it.isAlert = true;
+          if (!it.articleState) it.articleState = it.articleId ? 'ok' : 'belum';
+        });
         state.items = c.items; state.updatedAt = c.updatedAt; state.fromCache = true;
         return true;
       }
@@ -666,7 +1214,8 @@
   function refresh() {
     FEEDS = buildFeeds();
     els.refresh.classList.add('spinning');
-    els.status.textContent = 'Mengambil berita terbaru dari sumber Korea…';
+    els.status.textContent = 'Mengambil berita terbaru dari sumber ' +
+      activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
     state.feedLog = [];
     loadWeather();
     return Promise.all(FEEDS.map(fetchFeed)).then(function (groups) {
@@ -682,7 +1231,9 @@
       render();
       /* Kartu diperbarui satu per satu di translateItems; render akhir hanya
          menyegarkan baris status, bukan menunggu semua judul selesai. */
-      return translateItems(state.items).then(function () { saveCache(); render(); });
+      return translateItems(state.items).then(function () {
+        saveCache(); render(); notifyNewAlerts();
+      });
     }).catch(function () {
       if (!loadCache()) state.items = [];
       render();
@@ -690,20 +1241,166 @@
   }
 
   function tickClock() {
-    var now = new Date();
-    els.clock.textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }) + ' KST';
-    els.today.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Seoul' });
+    var p = activeProfile(), now = new Date();
+    els.clock.textContent = now.toLocaleTimeString('id-ID',
+      { hour: '2-digit', minute: '2-digit', timeZone: p.tz }) + (p.tzLabel ? ' ' + p.tzLabel : '');
+    els.today.textContent = now.toLocaleDateString('id-ID',
+      { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: p.tz });
   }
 
 
+  /* ---------- Mode lokasi: GPS + reverse geocoding tanpa kunci ----------
+     BigDataCloud free client API (tanpa kunci, CORS terbuka) dipanggil dua
+     kali: bahasa Inggris untuk label yang terbaca, lalu bahasa setempat
+     untuk nama kueri berita. Cadangan: Nominatim OpenStreetMap, pemakaian
+     ringan satu kali per ketukan tombol, sesuai kebijakan wajar mereka.
+     Koordinat hanya dipakai di HP ini untuk wilayah, berita, dan cuaca. */
+  function bigDataCloud(lat, lon, lang) {
+    var url = 'https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat +
+      '&longitude=' + lon + '&localityLanguage=' + encodeURIComponent(lang);
+    return timeoutFetch(url, 9000).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.countryCode) throw new Error('bigdatacloud kosong');
+      return {
+        locality: cleanText(j.locality, 60), city: cleanText(j.city, 60),
+        subdivision: cleanText(j.principalSubdivision, 60),
+        countryName: cleanText(j.countryName, 60),
+        countryCode: cleanText(j.countryCode, 2).toUpperCase()
+      };
+    });
+  }
+  function nominatim(lat, lon, lang) {
+    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=' + lat +
+      '&lon=' + lon + '&accept-language=' + encodeURIComponent(lang);
+    return timeoutFetch(url, 9000).then(function (r) { return r.json(); }).then(function (j) {
+      var a = (j && j.address) || {};
+      if (!a.country_code) throw new Error('nominatim kosong');
+      return {
+        locality: cleanText(a.suburb || a.borough || a.city_district || a.neighbourhood || a.village || a.town, 60),
+        city: cleanText(a.city || a.town || a.county || a.municipality, 60),
+        subdivision: cleanText(a.state || a.province || a.region, 60),
+        countryName: cleanText(a.country, 60),
+        countryCode: cleanText(a.country_code, 2).toUpperCase()
+      };
+    });
+  }
+  function reversePair(lat, lon, lang) {
+    return bigDataCloud(lat, lon, lang).catch(function () { return nominatim(lat, lon, lang); });
+  }
+  function buildLocation(lat, lon, en, local) {
+    /* Kandidat wilayah dari spesifik ke luas, didedupe menurut nama lokal:
+       Ansan -> 단원구/안산시/경기도, Seoul -> 중구/서울특별시/대한민국,
+       Tokyo -> 千代田区/東京都/日本. */
+    var pairs = [
+      [en.locality, local.locality], [en.city, local.city],
+      [en.subdivision, local.subdivision], [en.countryName, local.countryName]
+    ].filter(function (p) { return p[0] && p[1]; });
+    var seen = {}, uniq = [];
+    pairs.forEach(function (p) {
+      if (seen[p[1]]) return;
+      seen[p[1]] = true; uniq.push(p);
+    });
+    if (!uniq.length) return null;
+    while (uniq.length < 3) uniq.push(uniq[uniq.length - 1]);
+    return sanitizeLocation({
+      label: uniq[0][0], localName: uniq[0][1],
+      parentLabel: uniq[1][0], parentLocal: uniq[1][1],
+      areaLabel: uniq[2][0], areaLocal: uniq[2][1],
+      countryCode: en.countryCode, countryName: en.countryName,
+      lat: lat, lon: lon, at: new Date().toISOString()
+    });
+  }
+  function reverseGeocode(lat, lon) {
+    return reversePair(lat, lon, 'en').then(function (en) {
+      var lang = profileFor(en.countryCode).lang;
+      if (lang === 'en' || lang === 'id') {
+        return reversePair(lat, lon, lang === 'id' ? 'id' : 'en')
+          .then(function (local) { return buildLocation(lat, lon, en, local); });
+      }
+      return reversePair(lat, lon, lang).then(function (local) {
+        return buildLocation(lat, lon, en, local);
+      });
+    });
+  }
+  function clearNewsForModeSwitch() {
+    state.items = []; state.updatedAt = null; state.fromCache = false;
+    state.region = 'semua';
+    document.querySelectorAll('[data-region]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-region') === 'semua');
+    });
+    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+  }
+  function useMyLocation() {
+    var btn = els['locate-btn'];
+    if (!('geolocation' in navigator)) {
+      els['location-status'].textContent =
+        'GPS tidak tersedia di browser ini. Wilayah manual tetap bisa dipakai.';
+      return Promise.resolve(false);
+    }
+    btn.disabled = true;
+    els['location-status'].textContent = 'Mencari lokasimu… izinkan akses lokasi bila browser bertanya.';
+    return new Promise(function (resolve) {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var lat = pos.coords.latitude, lon = pos.coords.longitude;
+        els['location-status'].textContent = 'Lokasi ketemu, mengenali kota dan negaranya…';
+        reverseGeocode(lat, lon).then(function (loc) {
+          btn.disabled = false;
+          if (!loc) throw new Error('wilayah tidak dikenali');
+          settings.location = loc;
+          settings.mode = 'lokasi';
+          saveSettings();
+          clearNewsForModeSwitch();
+          applySettingsToUi();
+          tickClock();
+          refresh();
+          resolve(true);
+        }).catch(function () {
+          btn.disabled = false;
+          els['location-status'].textContent =
+            'GPS ketemu, tetapi nama wilayahnya gagal dikenali (layanan reverse geocoding tidak menjawab). ' +
+            'Mode tidak diganti; coba lagi atau pakai wilayah manual.';
+          resolve(false);
+        });
+      }, function (err) {
+        btn.disabled = false;
+        els['location-status'].textContent =
+          err && err.code === 1
+            ? 'Izin lokasi ditolak. Aktifkan izin lokasi untuk situs ini di pengaturan browser, atau pakai wilayah manual.'
+            : 'Lokasi tidak ketemu (GPS lemah atau waktu habis). Coba di luar ruangan, atau pakai wilayah manual.';
+        resolve(false);
+      }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+    });
+  }
+  function useManualMode() {
+    settings.mode = 'manual';
+    saveSettings();
+    clearNewsForModeSwitch();
+    applySettingsToUi();
+    tickClock();
+    refresh();
+  }
+
   /* ---------- Pengaturan wilayah: UI dan geocoding ---------- */
   function applySettingsToUi() {
-    els.eyebrow.textContent = settings.regions.map(function (r) { return r.label.toUpperCase(); }).join(' · ');
+    var regions = activeRegions(), p = activeProfile();
+    els.eyebrow.textContent = regions.map(function (r) { return r.label.toUpperCase(); }).join(' · ');
+    els['hero-sub'].textContent = isLocationMode()
+      ? 'Berita sekitar ' + settings.location.label + ', ' + settings.location.countryName +
+        ', diterjemahkan dari ' + p.langLabel + '.'
+      : 'Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.';
+    els['locate-btn'].classList.toggle('active', isLocationMode());
+    els['manual-btn'].classList.toggle('active', !isLocationMode());
+    els['location-status'].textContent = isLocationMode()
+      ? 'Mengikuti lokasimu: ' + settings.location.label + ' · ' + settings.location.parentLabel +
+        ' · ' + settings.location.countryName + ' (' + settings.location.localName + '). ' +
+        'Ketuk lagi untuk memperbarui posisi.'
+      : 'Mode manual: ' + settings.regions.map(function (r) { return r.label; }).join(', ') +
+        '. Ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.';
+    updateNotifyBtn();
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
       if (id !== 'semua') b.textContent = regionLabel(id) + ' hari ini';
     });
-    els['weather-place'].textContent = 'Cuaca ' + settings.weather.label;
+    els['weather-place'].textContent = 'Cuaca ' + activeWeather().label;
     els['weather-current'].textContent = 'Koordinat cuaca sekarang: ' + settings.weather.label +
       ' (' + settings.weather.lat + ', ' + settings.weather.lon + ').';
     settings.regions.forEach(function (r, i) {
@@ -762,7 +1459,10 @@
         (lat !== weather.lat || lon !== weather.lon)) {
       weather = { label: regions[0].label, lat: lat, lon: lon };
     }
-    return sanitizeSettings({ regions: regions, weather: weather });
+    /* Menyimpan wilayah manual mengaktifkan mode manual; lokasi GPS
+       tersimpan tidak dihapus, tinggal ketuk Ikuti lokasiku lagi. */
+    return sanitizeSettings({ regions: regions, weather: weather,
+      mode: 'manual', location: settings.location });
   }
   function saveSettingsFromForm() {
     var before = settings.regions[0].ko;
@@ -837,6 +1537,23 @@
   els['weather-search-btn'].addEventListener('click', searchWeatherPlace);
   els['settings-save'].addEventListener('click', saveSettingsFromForm);
   els['settings-reset'].addEventListener('click', resetSettings);
+  els['paste-alert-btn'].addEventListener('click', translateAlertPaste);
+  els['paste-alert-clear'].addEventListener('click', clearAlertPaste);
+  els['locate-btn'].addEventListener('click', useMyLocation);
+  els['manual-btn'].addEventListener('click', useManualMode);
+  els['notify-btn'].addEventListener('click', function () {
+    if (!('Notification' in window)) { updateNotifyBtn(); return; }
+    if (Notification.permission === 'granted') {
+      els['location-status'].textContent =
+        'Notifikasi peringatan sudah aktif. Ia hanya berbunyi saat aplikasi terbuka; ' +
+        'peringatan seluler pemerintah yang menembus silent adalah Cell Broadcast, di luar aplikasi web.';
+      return;
+    }
+    Notification.requestPermission().then(function () {
+      updateNotifyBtn();
+      if (Notification.permission === 'granted') notifyNewAlerts();
+    }).catch(function () { updateNotifyBtn(); });
+  });
   window.addEventListener('online', render);
   window.addEventListener('offline', render);
   window.addEventListener('resize', drawSky);
@@ -847,6 +1564,11 @@
 
   window.TemanSaenghwal = { version: APP_VERSION, refresh: refresh, state: state,
     settings: function () { return settings; }, buildFeeds: buildFeeds,
+    activeProfile: activeProfile, activeRegions: activeRegions,
+    useMyLocation: useMyLocation, useManualMode: useManualMode,
+    reverseGeocode: reverseGeocode, alertItems: alertItems,
+    translateAlertPaste: translateAlertPaste, extractAlertInti: extractAlertInti,
+    detectAlertLang: detectAlertLang,
     openReader: openReader, closeReader: closeReader };
   applySettingsToUi();
   tickClock(); setInterval(tickClock, 30000);
