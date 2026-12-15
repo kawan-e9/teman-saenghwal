@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.1 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.2 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -10,10 +10,17 @@
    mengikuti GPS pengguna: reverse geocoding tanpa kunci menentukan kota dan
    negara, edisi serta bahasa berita mengikuti negara itu (Korea, Jepang,
    Indonesia, lainnya menyesuaikan), judul diterjemahkan ke Bahasa Indonesia.
-   Sumber: Google News RSS lewat proksi publik berlapis.
+   Sumber: Google News RSS + Naver News (pencarian berita Naver untuk
+   wilayah aktif, keselamatan, Visa E-9, PMI di Korea), digabung dan
+   didedupe judul mirip, tiap berita ditandai Google atau Naver.
    Terjemahan tanpa kunci, berlapis dan paralel, kartu diperbarui satu
-   per satu begitu judulnya jadi: Google gtx -> MyMemory -> Lingva ->
-   LibreTranslate publik, cache lokal, fallback kamus kata kunci.
+   per satu begitu judulnya jadi: Papago (Naver) dulu -> MyMemory ->
+   LibreTranslate publik -> Google gtx cadangan terakhir, cache lokal,
+   fallback kamus kata kunci. Papago web tidak mengirim header CORS,
+   jadi di browser panggilannya ditolak dan rantai lanjut ke cadangan;
+   di APK Papago diambil native oleh MainActivity (/papago), jalur
+   yang terbukti menjawab tanpa kunci. Cache terjemahan lama era
+   Google tidak dipakai lagi (kunci cache baru).
    Klik kartu membuka lembar baca "Intinya" di dalam aplikasi.
    Kategori nasional Visa E-9 & Orang Asing dan PMI di Korea tidak terikat
    wilayah GPS/manual: feed-nya sendiri, tampil juga di tab Semua.
@@ -23,9 +30,11 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.1';
+  var APP_VERSION = '3.2';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
-  var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
+  /* v2: cache terjemahan lama era Google Translate tidak dipakai lagi,
+     agar hasil Papago yang tampil (permintaan Wahyu v3.2). */
+  var TRANS_KEY = 'teman-senghwal-terjemahan-v2';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
   var SETTINGS_KEY = 'teman-senghwal-pengaturan-v1';
   var ALERT_SEEN_KEY = 'teman-senghwal-peringatan-dilihat-v1';
@@ -193,10 +202,29 @@
     if (parent.local.indexOf(coreLocal(region.local)) >= 0) return region.local;
     return parent.local + ' ' + region.local;
   }
+  /* Kueri Google memakai when:7d dan grup OR; pencarian berita Naver
+     memakai operator | dan tanpa when:. Turunkan kueri Naver dari
+     kueri Google yang sama agar wilayah/kategori tidak menyimpang. */
+  function naverQuery(googleQuery) {
+    return String(googleQuery || '')
+      .replace(/\s*when:\d+d\b/g, '')
+      .replace(/\bOR\b/g, '|')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function naverVariant(feed, priority) {
+    var out = {};
+    Object.keys(feed).forEach(function (k) { out[k] = feed[k]; });
+    out.id = feed.id + '-naver';
+    out.provider = 'naver';
+    out.priority = priority;
+    out.label = feed.label + ' (Naver)';
+    out.query = naverQuery(feed.query);
+    return out;
+  }
   function buildFeeds() {
     var regions = activeRegions(), p = activeProfile();
     var r1 = regions[0], r2 = regions[1], r3 = regions[2];
-    return [
+    var googleFeeds = [
       { id: 'darurat', region: 'wilayah2', label: 'Peringatan darurat ' + r2.label, alertFeed: true,
         priority: 0, query: r2.local + ' ' + p.alert + ' when:3d' },
       { id: 'wilayah1', region: 'wilayah1', label: r1.label, priority: 1,
@@ -209,7 +237,20 @@
         query: regionQuery(r3) + ' when:7d' },
       { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label, priority: 8,
         query: r2.local + ' ' + p.civil + ' when:7d' }
-    ].concat(NATIONAL_FEEDS);
+    ];
+    /* Naver News hanya untuk profil Korea: wilayah aktif + keselamatan.
+       Di Jepang/negara lain berita wilayah tetap dari Google edisi
+       setempat; kategori nasional Korea tetap dapat Naver di bawah. */
+    var naverFeeds = [];
+    if (p.lang === 'ko') {
+      naverFeeds = [
+        naverVariant(googleFeeds[1], 1.5), /* wilayah1 */
+        naverVariant(googleFeeds[2], 2.5), /* wilayah2 */
+        naverVariant(googleFeeds[3], 3.5), /* keselamatan */
+        naverVariant(googleFeeds[4], 7.5)  /* wilayah3 */
+      ];
+    }
+    return googleFeeds.concat(naverFeeds, NATIONAL_FEEDS);
   }
   /* Feed nasional untuk pekerja migran: tidak terikat wilayah GPS/manual,
      edisi dan bahasa sumbernya tetap walau pengguna sedang di Jepang.
@@ -229,6 +270,14 @@
       cat: 'pmi', lang: 'ko', edition: EDITION_KR, priority: 6,
       label: 'PMI di Korea (media Korea)',
       query: '("인도네시아 근로자" OR "인도네시아 이주노동자" OR "인도네시아 외국인 근로자") (한국 OR 고용허가제 OR "E-9") when:14d' },
+    { id: 'visa-naver', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
+      cat: 'visa', lang: 'ko', provider: 'naver', priority: 4.5,
+      label: 'Visa E-9 & Orang Asing (Naver)',
+      query: '(고용허가제 | "E-9 비자" | "E-7 비자" | "외국인 근로자" | 외국인력 | 방문취업)' },
+    { id: 'pmi-ko-naver', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
+      cat: 'pmi', lang: 'ko', provider: 'naver', priority: 6.5,
+      label: 'PMI di Korea media Korea (Naver)',
+      query: '("인도네시아 근로자" | "인도네시아 이주노동자" | "인도네시아 외국인 근로자") (한국 | 고용허가제 | "E-9")' },
     { id: 'pmi-id', region: 'nasional', regionLabel: 'Indonesia–Korea', national: true,
       cat: 'pmi', lang: 'id', edition: EDITION_ID, priority: 5,
       label: 'PMI di Korea (media Indonesia)',
@@ -313,7 +362,7 @@
    'reader-meta', 'reader-inti', 'reader-article', 'reader-article-status',
    'reader-article-heading',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
-   'reader-desc-status', 'reader-source', 'reader-google', 'app-version',
+   'reader-desc-status', 'reader-source', 'reader-papago', 'app-version',
    'settings-open-btn', 'settings-panel', 'shell', 'place-title',
    'shelf-counter', 'shelf-prev', 'shelf-next',
    'dock-refresh', 'dock-locate', 'dock-alert', 'dock-settings']
@@ -343,6 +392,14 @@
       return r;
     }, function (e) { if (t) clearTimeout(t); throw e; });
   }
+  function naverUrl(feed) {
+    /* Pencarian berita Naver versi mobile, urut terbaru. Halaman ini
+       terbukti bisa diambil dan diurai (judul .title, ringkasan .body,
+       sumber .prof, waktu relatif Korea) tanpa kunci; OpenAPI Naver
+       resmi butuh client ID/secret sehingga tidak dipakai. */
+    return 'https://m.search.naver.com/search.naver?where=m_news&query=' +
+      encodeURIComponent(feed.query) + '&sort=1&ssc=tab.m_news.all';
+  }
   function feedUrl(query, feed) {
     /* Feed nasional memakai edisinya sendiri (Korea/Indonesia) walau
        wilayah aktif sedang di negara lain. */
@@ -366,6 +423,67 @@
       }, feed));
     });
     return out.filter(Boolean);
+  }
+  /* Urai hasil pencarian berita Naver (HTML). Struktur per berita:
+     tautan judul data-heatmap-target=".title", ringkasan ".body" dengan
+     href sama, sumber di ".prof", waktu relatif (분 전/시간 전/일 전)
+     atau tanggal YYYY.MM.DD. Diubah jadi bentuk normalize yang sama
+     dengan RSS Google, provider ditandai 'naver'. */
+  function naverRelativeDate(text) {
+    var t = String(text || ''), now = Date.now(), m;
+    if ((m = t.match(/(\d+)\s*분\s*전/))) return new Date(now - Number(m[1]) * 60000);
+    if ((m = t.match(/(\d+)\s*시간\s*전/))) return new Date(now - Number(m[1]) * 3600000);
+    if ((m = t.match(/(\d+)\s*일\s*전/))) return new Date(now - Number(m[1]) * 86400000);
+    if ((m = t.match(/(20\d\d)\.(\d{1,2})\.(\d{1,2})/))) {
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+    return null;
+  }
+  function parseNaverItems(htmlText, feed) {
+    var text = String(htmlText || '');
+    /* AllOrigins /get membungkus HTML di JSON {contents: "..."}. */
+    if (text.trim().charAt(0) === '{') {
+      try {
+        var wrapped = JSON.parse(text);
+        if (wrapped && wrapped.contents) text = String(wrapped.contents);
+      } catch (e) { /* bukan JSON: lanjut sebagai HTML */ }
+    }
+    var doc = new DOMParser().parseFromString(text, 'text/html');
+    var titleAnchors = doc.querySelectorAll('a[data-heatmap-target=".title"]');
+    if (!titleAnchors.length) throw new Error('hasil Naver kosong');
+    var byHref = {};
+    doc.querySelectorAll('a[data-heatmap-target=".body"]').forEach(function (a) {
+      byHref[a.getAttribute('href') || ''] = (a.textContent || '').replace(/\s+/g, ' ').trim();
+    });
+    var out = [], seenHref = {};
+    titleAnchors.forEach(function (a) {
+      if (out.length >= 10) return;
+      var href = a.getAttribute('href') || '';
+      var title = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!href || !title || seenHref[href]) return;
+      seenHref[href] = true;
+      /* Naik ke wadah berita yang memuat sumber (.prof) dan waktu. */
+      var node = a, source = '', when = null;
+      for (var up = 0; up < 8 && node; up++) {
+        node = node.parentElement;
+        if (!node) break;
+        var prof = node.querySelectorAll('a[data-heatmap-target=".prof"]');
+        for (var i = 0; i < prof.length; i++) {
+          var profText = (prof[i].textContent || '').replace(/\s+/g, ' ').trim();
+          if (profText) source = profText;
+        }
+        when = naverRelativeDate(node.textContent || '');
+        if (source && when) break;
+      }
+      out.push(normalize({
+        title: title, link: href,
+        pubDate: when ? when.toISOString() : '',
+        description: byHref[href] || '', source: source || 'Naver News'
+      }, feed));
+    });
+    var items = out.filter(Boolean);
+    if (!items.length) throw new Error('hasil Naver tidak ada yang cocok');
+    return items;
   }
   /* Cache per-feed: hasil tiap feed disimpan sendiri. Feed yang gagal
      memakai hasil terakhirnya (stale) alih-alih hilang dari daftar, dan
@@ -413,16 +531,48 @@
      gagal, padahal versi web beritanya keluar. */
   var IS_APK = location.hostname === 'appassets.androidplatform.net';
   function fetchFeed(feed) {
-    var rss = feedUrl(feed.query, feed);
+    var isNaver = feed.provider === 'naver';
+    var rss = isNaver ? naverUrl(feed) : feedUrl(feed.query, feed);
+    var parse = isNaver ? parseNaverItems : parseXmlItems;
     var attempts = [];
     if (IS_APK) {
+      /* APK native: Google RSS dan pencarian Naver sama-sama diambil
+         MainActivity lewat /proxy (izin domain diperluas v3.2), tanpa
+         CORS dan tanpa kuota proksi publik. */
       attempts.push({ name: 'APK native', run: function () {
         return timeoutFetch('/proxy?url=' + encodeURIComponent(rss), 12000)
           .then(function (r) { return r.text(); })
-          .then(function (t) { return parseXmlItems(t, feed); });
+          .then(function (t) { return parse(t, feed); });
       } });
     }
-    attempts = attempts.concat([
+    if (isNaver) {
+      /* Web: Naver tidak mengirim CORS, jadi lewat proksi publik yang
+         sama seperti RSS. Proksi itu rapuh (terbukti 401/408/522 dari
+         sandbox); feed Naver yang gagal memakai cache terakhirnya dan
+         berita Google tetap tampil, tidak mengosongkan daftar. */
+      attempts = attempts.concat([
+        { name: 'AllOrigins', run: function () {
+            return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 8000)
+              .then(function (r) { return r.text(); })
+              .then(function (t) { return parseNaverItems(t, feed); });
+          } },
+        { name: 'corsproxy.io', run: function () {
+            return timeoutFetch('https://corsproxy.io/?url=' + encodeURIComponent(rss), 8000)
+              .then(function (r) { return r.text(); })
+              .then(function (t) { return parseNaverItems(t, feed); });
+          } },
+        { name: 'Codetabs', run: function () {
+            return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 8000)
+              .then(function (r) { return r.text(); })
+              .then(function (t) { return parseNaverItems(t, feed); });
+          } },
+        { name: 'cors.lol', run: function () {
+            return timeoutFetch('https://api.cors.lol/?url=' + encodeURIComponent(rss), 8000)
+              .then(function (r) { return r.text(); })
+              .then(function (t) { return parseNaverItems(t, feed); });
+          } }
+      ]);
+    } else attempts = attempts.concat([
       { name: 'rss2json', run: function () {
           if (Date.now() < rss2jsonCooldownUntil) throw new Error('HTTP 429 (masa dingin)');
           return timeoutFetch('https://api.rss2json.com/v1/api.json?rss_url=' +
@@ -566,7 +716,7 @@
     if (m && /[\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fffA-Za-z]/.test(m[2])) {
       if (!src) src = m[2].trim(); t = m[1].trim();
     }
-    return { title: t, source: src || 'Google News' };
+    return { title: t, source: src };
   }
   /* Ringkasan Google News sering hanya "<judul> <sumber>". Buang pengulangan
      judul dan nama sumber; sisa yang terlalu pendek dianggap tidak ada
@@ -622,7 +772,10 @@
     return {
       /* titleKo/descKo = judul/deskripsi asli bahasa sumber (nama lama agar
          cache versi sebelumnya tetap terbaca), apa pun bahasanya. */
-      titleKo: parts.title, source: parts.source, link: safeUrl(raw.link),
+      titleKo: parts.title,
+      source: parts.source || (feed.provider === 'naver' ? 'Naver News' : 'Google News'),
+      provider: feed.provider === 'naver' ? 'naver' : 'google',
+      link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
       descKo: desc.slice(0, 1200),
       region: feed.national ? 'nasional' : detectRegion(text, feed.region),
@@ -638,13 +791,36 @@
       transNote: alreadyId ? 'Berita Bahasa Indonesia' : 'Menerjemahkan judul…'
     };
   }
+  /* Judul yang sama dari Google dan Naver sering beda spasi/tanda baca
+     atau awalan [지역] saja. Normalkan lalu anggap duplikat bila inti
+     judulnya sama atau yang satu memuat yang lain hampir utuh. */
+  function titleCore(title) {
+    return String(title || '').toLowerCase()
+      .replace(/^\s*\[[^\]]{1,20}\]\s*/, '')
+      .replace(/[\s\u00a0]+/g, '')
+      .replace(/[^a-z0-9\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/g, '');
+  }
+  function titlesSimilar(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    var shorter = a.length < b.length ? a : b;
+    var longer = a.length < b.length ? b : a;
+    return shorter.length >= 12 && longer.indexOf(shorter) >= 0 &&
+      shorter.length / longer.length >= 0.7;
+  }
   function dedupe(items) {
-    var seen = {}, out = [];
+    var out = [], cores = [];
     items.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
     items.forEach(function (it) {
-      var key = it.titleKo.replace(/\s+/g, '').slice(0, 80);
-      if (seen[key]) return;
-      seen[key] = true; out.push(it);
+      var core = titleCore(it.titleKo);
+      for (var i = 0; i < cores.length; i++) {
+        if (titlesSimilar(core, cores[i])) {
+          /* Simpan versi yang ringkasannya lebih lengkap. */
+          if (!out[i].descKo && it.descKo) out[i] = it;
+          return;
+        }
+      }
+      cores.push(core); out.push(it);
     });
     return out.slice(0, 100);
   }
@@ -656,8 +832,11 @@
      sehingga judul generik "Berita lokal · …" + "Terjemahan menyusul"
      bertahan lama. Sekarang: beberapa penyedia tanpa kunci dicoba berurutan
      per judul, 5 judul jalan paralel, dan tiap kartu diperbarui begitu
-     judulnya jadi. Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi
-     ini (circuit breaker) agar tidak membuang waktu di antrean berikutnya. */
+     judulnya jadi. Urutan v3.2 atas permintaan Wahyu: Papago (Naver)
+     dulu, lalu MyMemory dan LibreTranslate publik, Google Translate
+     hanya cadangan terakhir (Lingva dibuang karena backend-nya Google).
+     Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi ini
+     (circuit breaker) agar tidak membuang waktu di antrean berikutnya. */
   function loadTransCache() {
     try { return JSON.parse(lsGet(TRANS_KEY, OLD_KEYS.trans) || '{}'); } catch (e) { return {}; }
   }
@@ -733,15 +912,49 @@
     if (!/[A-Za-z]{3,}/.test(t) || scriptRatio(t) > 0.5) return null;
     return fixTranslationTerms(t, source);
   }
+  /* Bahasa yang didukung Papago; di luar ini penyedia Papago dilewati
+     dan rantai lanjut ke cadangan, bukan memaksa kode yang salah. */
+  var PAPAGO_LANGS = { ko: 'ko', en: 'en', 'en-GB': 'en', ja: 'ja',
+    'zh-CN': 'zh-CN', 'zh-TW': 'zh-TW', zh: 'zh-CN', vi: 'vi', th: 'th',
+    fr: 'fr', es: 'es', ru: 'ru', de: 'de', it: 'it' };
+  function papagoLang(lang) { return PAPAGO_LANGS[lang] || null; }
+  function papagoUrl(text, lang) {
+    return 'https://papago.naver.com/?sk=' + encodeURIComponent(papagoLang(lang) || lang) +
+      '&tk=id&st=' + encodeURIComponent(text);
+  }
   var TRANS_PROVIDERS = [
-    { id: 'google', label: 'Google Translate', run: function (text, lang) {
-        /* Endpoint gtx tanpa kunci, CORS terbuka di Chromium. Tidak resmi,
-           bisa dibatasi Google sewaktu-waktu, karena itu berlapis di bawah. */
-        var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
-          encodeURIComponent(lang) + '&tl=id&dt=t&q=' + encodeURIComponent(text);
-        return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
-          if (!j || !Array.isArray(j[0])) throw new Error('format google');
-          return j[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
+    { id: 'papago', label: 'Papago (Naver)', run: function (text, lang) {
+        /* Papago, penerjemah Naver, jadi utama atas permintaan Wahyu:
+           hasil Google Translate kadang aneh untuk Bahasa Korea.
+           Endpoint web Papago tanpa kunci terbukti menjawab dari
+           sandbox (POST form source/target/text/dict/useGlossary/
+           honorific ke papago.naver.com/api/text/translation, JSON
+           translatedText), tetapi TIDAK mengirim header CORS dan
+           preflight-nya 403, jadi fetch langsung dari browser web
+           ditolak. Di APK, MainActivity mengambilnya native lewat
+           /papago di origin appassets (tanpa CORS). Di web percobaan
+           langsung ini gagal cepat lalu rantai lanjut ke cadangan;
+           itu dinyatakan apa adanya di panel sumber. */
+        var src = papagoLang(lang);
+        if (!src) throw new Error('papago bahasa tidak didukung: ' + lang);
+        if (IS_APK) {
+          return timeoutFetch('/papago?source=' + encodeURIComponent(src) +
+              '&target=id&text=' + encodeURIComponent(text), 10000)
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              if (!j || !j.translatedText) throw new Error('format papago');
+              return j.translatedText;
+            });
+        }
+        var body = new URLSearchParams();
+        body.append('source', src); body.append('target', 'id');
+        body.append('text', text); body.append('dict', 'false');
+        body.append('useGlossary', 'false'); body.append('honorific', 'false');
+        return timeoutFetch('https://papago.naver.com/api/text/translation', 7000, {
+          method: 'POST', body: body
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.translatedText) throw new Error('format papago');
+          return j.translatedText;
         });
       } },
     { id: 'mymemory', label: 'MyMemory', run: function (text, lang) {
@@ -754,20 +967,6 @@
           }
           return j.responseData && j.responseData.translatedText;
         });
-      } },
-    { id: 'lingva', label: 'Lingva', run: function (text, lang) {
-        var hosts = ['https://lingva.ml', 'https://translate.plausibility.cloud'];
-        function tryHost(i) {
-          if (i >= hosts.length) throw new Error('lingva semua gagal');
-          return timeoutFetch(hosts[i] + '/api/v1/' + encodeURIComponent(lang) + '/id/' + encodeURIComponent(text), 7000)
-            .then(function (r) { return r.json(); })
-            .then(function (j) {
-              if (!j || !j.translation) throw new Error('format lingva');
-              return j.translation;
-            })
-            .catch(function () { return tryHost(i + 1); });
-        }
-        return tryHost(0);
       } },
     { id: 'libre', label: 'LibreTranslate', run: function (text, lang) {
         /* Instans publik tanpa kunci; libretranslate.com sendiri berbayar. */
@@ -785,6 +984,16 @@
           }).catch(function () { return tryHost(i + 1); });
         }
         return tryHost(0);
+      } },
+    { id: 'google', label: 'Google Translate', run: function (text, lang) {
+        /* Endpoint gtx tanpa kunci, CORS terbuka di Chromium. Tidak resmi,
+           bisa dibatasi Google sewaktu-waktu, karena itu berlapis di bawah. */
+        var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
+          encodeURIComponent(lang) + '&tl=id&dt=t&q=' + encodeURIComponent(text);
+        return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !Array.isArray(j[0])) throw new Error('format google');
+          return j[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
+        });
       } }
   ];
   var providerFails = {};
@@ -1042,8 +1251,7 @@
   }
   function cardHtml(it, idx) {
     var lang = it.lang || activeProfile().lang;
-    var googleTrans = 'https://translate.google.com/?sl=' + encodeURIComponent(lang) +
-      '&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
+    var papagoTrans = papagoUrl(it.titleKo, lang);
     return '<article class="card' + (it.cat === 'darurat' ? ' is-alert' : '') + '" data-idx="' + idx + '" tabindex="0" role="button" ' +
       'aria-label="Baca terjemahan: ' + esc(cardTitle(it)) + '">' +
       '<div class="card-top"><span class="tag region">' + esc(itemRegionLabel(it)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
@@ -1052,11 +1260,12 @@
       '<p class="original" lang="' + esc(lang) + '">' + esc(it.titleKo) + '</p>' +
       '<p class="summary card-summary">' + esc(it.titleId ? keywordSummary(it)
         : 'Judul di atas adalah ringkasan kata kunci, bukan terjemahan kalimat penuh.') + '</p>' +
-      '<div class="meta"><span>' + esc(it.source) + '</span><span>' + esc(fmtTime(it.date)) + '</span>' +
+      '<div class="meta"><span>' + esc(it.source) + ' · ' +
+      (it.provider === 'naver' ? 'Naver' : 'Google') + '</span><span>' + esc(fmtTime(it.date)) + '</span>' +
       '<span class="card-trans">' + esc(it.transNote || 'Menerjemahkan judul…') + '</span></div>' +
       '<div class="actions"><button type="button" class="read-btn" data-read="' + idx + '">Baca di sini</button>' +
       '<a class="secondary" href="' + esc(safeUrl(it.link)) + '" target="_blank" rel="noopener noreferrer">Berita asli</a>' +
-      '<a class="secondary small" href="' + esc(googleTrans) + '" target="_blank" rel="noopener noreferrer">Google Translate</a></div>' +
+      '<a class="secondary small" href="' + esc(papagoTrans) + '" target="_blank" rel="noopener noreferrer">Papago</a></div>' +
       '</article>';
   }
   /* Perbarui satu kartu di tempat, tanpa render ulang seluruh daftar,
@@ -1287,7 +1496,9 @@
       'Di mana: ' + itemRegionLabel(it) +
         (!it.national && isLocationMode() ? ', ' + settings.location.countryName : ''),
       'Kapan: ' + fmtTime(it.date),
-      'Sumber: ' + it.source + ' · kategori ' + CAT_LABEL[it.cat]
+      'Sumber: ' + it.source + ' via ' +
+        (it.provider === 'naver' ? 'Naver News' : 'Google News') +
+        ' · kategori ' + CAT_LABEL[it.cat]
     ];
     if (it.keywords && it.keywords.length) inti.push('Kata kunci: ' + it.keywords.join(', '));
     els['reader-inti'].innerHTML = inti.map(function (line) {
@@ -1323,8 +1534,7 @@
           : 'Menerjemahkan ringkasan…';
     }
     els['reader-source'].href = safeUrl(it.link);
-    els['reader-google'].href = 'https://translate.google.com/?sl=' + encodeURIComponent(lang) +
-      '&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
+    els['reader-papago'].href = papagoUrl(it.titleKo, lang);
   }
   function updateReader(it) {
     if (readerItem === it && !els.reader.hidden) fillReader(it);
@@ -1722,6 +1932,15 @@
             it.regionLabel = it.lang === 'id' ? 'Indonesia–Korea' : 'Korea · nasional';
           }
           if (!it.articleState) it.articleState = it.articleId ? 'ok' : 'belum';
+          /* v3.2: terjemahan tersimpan dari era Google Translate tidak
+             dipakai lagi; judul/ringkasan/isi diterjemahkan ulang lewat
+             rantai Papago. Berita Bahasa Indonesia tidak disentuh. */
+          if (it.lang !== 'id' && !/Papago/.test(it.transNote || '')) {
+            it.titleId = null; it.transState = 'menunggu';
+            it.transNote = 'Menerjemahkan judul…';
+            it.descId = null; it.descState = it.descKo ? 'belum' : it.descState;
+            it.articleId = null; it.articleState = 'belum';
+          }
           if (it.titleId) it.titleId = fixTranslationTerms(it.titleId, it.titleKo);
           it.descKo = cleanDesc(it.descKo, it.titleKo, it.source);
           if (!it.descKo) { it.descId = null; it.descState = 'belum'; }
@@ -2194,7 +2413,7 @@
   }
   els.refresh.addEventListener('click', function () { refresh(true); });
   /* Klik kartu atau tombol Baca membuka lembar baca di dalam aplikasi.
-     Tautan Berita asli / Google Translate tetap jalan sebagai tautan. */
+     Tautan Berita asli / Papago tetap jalan sebagai tautan. */
   els.list.addEventListener('click', function (e) {
     if (shelfSuppressClick) return;
     if (e.target.closest('a')) return;

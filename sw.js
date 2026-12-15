@@ -1,15 +1,15 @@
 'use strict';
 /* Cache hanya aset aplikasi sendiri. Berita, cuaca, dan terjemahan tidak di-cache di sini;
    data terakhir disimpan aplikasi di localStorage dengan penanda waktu.
-   v3.1 perbaikan APK (origin appassets + RSS native) di atas v3.0 UI gabungan Kawan E9 + carousel Apple + ambience Sailfish; berkas inti (index/style/app) network-first agar index.html baru
+   v3.2 Papago + Naver News di atas v3.1 perbaikan APK (origin appassets + berita native) dan v3.0 UI gabungan Kawan E9 + carousel Apple + ambience Sailfish; berkas inti (index/style/app) network-first agar index.html baru
    tidak pernah tercampur style.css/app.js lama dari cache — campuran itu
    yang membuat tampilan rusak di HP (tombol polos, ikon SVG raksasa).
    Cache hanya cadangan offline. */
-var CACHE = 'teman-saenghwal-v13';
+var CACHE = 'teman-saenghwal-v14';
 /* Hanya aset yang benar-benar ada di repo (teks): ikon PNG tidak ikut
    terpush ke GitHub, dan satu aset 404 membuat cache.addAll gagal total
    sehingga PWA tidak bisa diinstal. Ikon instal memakai icon.svg. */
-var ASSETS = ['./index.html', './style.css?v=3.1', './app.js?v=3.1', './manifest.json', './icon.svg'];
+var ASSETS = ['./index.html', './style.css?v=3.2', './app.js?v=3.2', './manifest.json', './icon.svg'];
 var CORE = /\/(index\.html|style\.css|app\.js)$/;
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

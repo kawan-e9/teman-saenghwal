@@ -75,7 +75,7 @@ if "geocoding-api.open-meteo.com" not in app:
 for element_id in ["reader", "reader-backdrop", "reader-close", "reader-title",
                    "reader-original", "reader-meta",
                    "reader-inti", "reader-article", "reader-article-status",
-                   "reader-desc-wrap", "reader-source", "reader-google"]:
+                   "reader-desc-wrap", "reader-source", "reader-papago"]:
     if f'id="{element_id}"' not in html:
         problems.append(f"lembar baca hilang: {element_id}")
 for element_id in ["locate-btn", "manual-btn", "notify-btn", "location-status",
@@ -104,7 +104,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '3.1'",
+               "libretranslate.de", "openReader", "APP_VERSION = '3.2'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -114,12 +114,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.1" not in html:
-    problems.append("versi v3.1 tidak tampil di index.html")
+if "v3.2" not in html:
+    problems.append("versi v3.2 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v13" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v13")
+if "teman-saenghwal-v14" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v14")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -152,8 +152,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.1' not in html or 'app.js?v=3.1' not in html:
-    problems.append("aset inti belum berversi ?v=3.1 di index.html")
+if 'style.css?v=3.2' not in html or 'app.js?v=3.2' not in html:
+    problems.append("aset inti belum berversi ?v=3.2 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -216,7 +216,7 @@ if "(?<=" in app:
 main_java_path = ROOT / "app/src/main/java/id/teman/saenghwal/MainActivity.java"
 main_java = main_java_path.read_text(encoding="utf-8") if main_java_path.is_file() else ""
 for marker in ["appassets.androidplatform.net", "shouldInterceptRequest",
-               "fetchRssNative", "isAllowedRssUrl", "news.google.com",
+               "fetchNewsNative", "isAllowedProxyUrl", "news.google.com",
                "setDomStorageEnabled(true)", "setJavaScriptEnabled(true)",
                "setAllowUniversalAccessFromFileURLs(false)"]:
     if marker not in main_java:
@@ -226,11 +226,11 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="6"' not in manifest_xml or 'android:versionName="3.1"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 6 / versionName 3.1")
+if 'android:versionCode="7"' not in manifest_xml or 'android:versionName="3.2"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 7 / versionName 3.2")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 6" not in build_sh or "Teman-Saenghwal-v3.1.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.1/versionCode 6")
+if "--version-code 7" not in build_sh or "Teman-Saenghwal-v3.2.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.2/versionCode 7")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
@@ -242,6 +242,36 @@ for marker in ["scroll-padding-inline:2px", ".tabs::after", ".chips::after",
         problems.append(f"penanda perbaikan UI v3.1 hilang di style.css: {marker}")
 if "Notifikasi tidak didukung" in app:
     problems.append("tombol notifikasi tidak didukung masih tampil; harus disembunyikan")
+
+# v3.2: dua-duanya Naver. Papago penerjemah utama (Google cadangan
+# terakhir, Lingva dibuang), sumber berita ditambah Naver News.
+for marker in ["papago.naver.com/api/text/translation", "papagoLang",
+               "papagoUrl", "Papago (Naver)", "/papago?source=",
+               "teman-senghwal-terjemahan-v2",
+               "m.search.naver.com/search.naver", "parseNaverItems",
+               "naverQuery", "naverVariant", "titlesSimilar", "titleCore",
+               "visa-naver", "pmi-ko-naver", "Naver News", "provider"]:
+    if marker not in app:
+        problems.append(f"penanda v3.2 Papago/Naver hilang di app.js: {marker}")
+if "lingva.ml" in app or "reader-google" in app or "reader-google" in html:
+    problems.append("Lingva/tombol Google Translate lama masih ada; "
+                    "Papago harus utama dan tombolnya Papago")
+# Urutan rantai: Papago sebelum MyMemory/Libre, Google paling akhir.
+try:
+    chain = app[app.index("var TRANS_PROVIDERS"):]
+    order = [chain.index(f"id: '{pid}'") for pid in
+             ["papago", "mymemory", "libre", "google"]]
+    if order != sorted(order):
+        problems.append("urutan rantai terjemahan bukan Papago -> MyMemory -> Libre -> Google")
+except ValueError:
+    problems.append("rantai TRANS_PROVIDERS tidak lengkap (papago/mymemory/libre/google)")
+for marker in ["fetchPapagoNative", "isAllowedPapagoLang",
+               "papago.naver.com/api/text/translation",
+               "m.search.naver.com", "search.naver.com"]:
+    if marker not in main_java:
+        problems.append(f"penanda v3.2 hilang di MainActivity: {marker}")
+if "Papago" not in html or "Naver News" not in html:
+    problems.append("panel sumber belum menyebut Papago dan Naver News")
 
 node = shutil.which("node")
 if node:

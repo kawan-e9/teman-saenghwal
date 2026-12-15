@@ -61,7 +61,15 @@ import java.util.Map;
  * native lewat endpoint /proxy?url=... di origin yang sama —
  * HttpURLConnection tidak terikat CORS dan tidak ikut kuota proksi
  * publik (rss2json anonim cepat kena 429, proksi lain 401/timeout).
- * Endpoint proksi hanya mengizinkan RSS news.google.com.
+ *
+ * v3.2 atas permintaan Wahyu, dua-duanya Naver: sumber berita ditambah
+ * Naver News dan penerjemah utama Papago. Izin /proxy diperluas ke
+ * pencarian berita Naver (m.search.naver.com/search.naver), dan
+ * endpoint /papago?source=&target=&text= mengambil terjemahan Papago
+ * native (POST form ke papago.naver.com/api/text/translation, tanpa
+ * kunci; endpoint itu tidak mengirim header CORS sehingga browser
+ * web tidak bisa memanggilnya langsung, APK bisa). Endpoint proksi
+ * tetap daftar putih ketat, bukan proksi umum.
  * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
@@ -109,7 +117,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.2");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
@@ -121,7 +129,13 @@ public class MainActivity extends Activity {
                 if (uri != null && ASSET_HOST.equals(uri.getHost())) {
                     String path = uri.getPath() == null ? "" : uri.getPath();
                     if ("/proxy".equals(path)) {
-                        return fetchRssNative(uri.getQueryParameter("url"));
+                        return fetchNewsNative(uri.getQueryParameter("url"));
+                    }
+                    if ("/papago".equals(path)) {
+                        return fetchPapagoNative(
+                                uri.getQueryParameter("source"),
+                                uri.getQueryParameter("target"),
+                                uri.getQueryParameter("text"));
                     }
                     if (path.startsWith("/assets/")) {
                         return serveAsset(path.substring("/assets/".length()));
@@ -185,7 +199,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog,
                                           boolean isUserGesture, Message resultMsg) {
-                // Tautan target="_blank" (berita asli, Google Translate)
+                // Tautan target="_blank" (berita asli, Papago)
                 // dibuka di browser asli, bukan jendela WebView kosong.
                 WebView.HitTestResult hit = view.getHitTestResult();
                 String url = hit != null ? hit.getExtra() : null;
@@ -248,26 +262,49 @@ public class MainActivity extends Activity {
                 new ByteArrayInputStream(message.getBytes(StandardCharsets.UTF_8)));
     }
 
-    /** Hanya RSS Google News yang boleh lewat proksi native. */
-    static boolean isAllowedRssUrl(String raw) {
+    /**
+     * Daftar putih proksi native: hanya RSS Google News dan pencarian
+     * berita Naver. Bukan proksi umum; domain lain ditolak 502.
+     */
+    static boolean isAllowedProxyUrl(String raw) {
         if (raw == null) return false;
         try {
             URL u = new URL(raw);
-            return "https".equals(u.getProtocol())
-                    && "news.google.com".equals(u.getHost())
-                    && u.getPath() != null && u.getPath().startsWith("/rss/");
+            if (!"https".equals(u.getProtocol()) || u.getPath() == null) return false;
+            String host = u.getHost();
+            if ("news.google.com".equals(host)) {
+                return u.getPath().startsWith("/rss/");
+            }
+            if ("m.search.naver.com".equals(host) || "search.naver.com".equals(host)) {
+                return "/search.naver".equals(u.getPath());
+            }
+            return false;
         } catch (Exception e) {
             return false;
         }
     }
 
+    /** Bahasa Papago yang diizinkan lewat endpoint /papago. */
+    static boolean isAllowedPapagoLang(String lang) {
+        if (lang == null) return false;
+        switch (lang) {
+            case "ko": case "en": case "ja": case "zh-CN": case "zh-TW":
+            case "vi": case "th": case "id": case "fr": case "es":
+            case "ru": case "de": case "it":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /**
-     * Ambil RSS secara native (tanpa CORS, tanpa kuota proksi publik).
+     * Ambil berita secara native (tanpa CORS, tanpa kuota proksi publik):
+     * RSS Google News atau HTML pencarian berita Naver.
      * Dipanggil dari thread latar WebView, jadi jaringan di sini aman.
      * Kegagalan dijawab 502 cepat agar JS lanjut ke proksi cadangan.
      */
-    private WebResourceResponse fetchRssNative(String rawUrl) {
-        if (!isAllowedRssUrl(rawUrl)) return textResponse(502, "URL tidak diizinkan");
+    private WebResourceResponse fetchNewsNative(String rawUrl) {
+        if (!isAllowedProxyUrl(rawUrl)) return textResponse(502, "URL tidak diizinkan");
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(rawUrl).openConnection();
@@ -278,7 +315,8 @@ public class MainActivity extends Activity {
                     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
                             + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
             conn.setRequestProperty("Accept",
-                    "application/rss+xml, application/xml, text/xml, */*");
+                    "application/rss+xml, application/xml, text/xml, text/html, */*");
+            conn.setRequestProperty("Accept-Language", "ko-KR,ko;q=0.9,id;q=0.8");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 return textResponse(502, "Sumber menjawab HTTP " + code);
@@ -287,11 +325,73 @@ public class MainActivity extends Activity {
             headers.put("Cache-Control", "no-store");
             // Stream diserahkan ke WebView; koneksi ditutup saat stream habis
             // dibaca WebView. Jangan disconnect di sini.
-            return new WebResourceResponse("application/rss+xml", "UTF-8",
+            String contentType = conn.getContentType();
+            if (contentType == null || contentType.isEmpty()) {
+                contentType = rawUrl.contains("naver.com")
+                        ? "text/html" : "application/rss+xml";
+            } else {
+                int semi = contentType.indexOf(';');
+                if (semi > 0) contentType = contentType.substring(0, semi).trim();
+            }
+            return new WebResourceResponse(contentType, "UTF-8",
                     200, "OK", headers, conn.getInputStream());
         } catch (Exception e) {
             if (conn != null) conn.disconnect();
-            return textResponse(502, "Gagal mengambil RSS: " + e.getMessage());
+            return textResponse(502, "Gagal mengambil berita: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Terjemahan Papago (Naver) secara native, tanpa kunci: POST form
+     * source/target/text/dict/useGlossary/honorific ke endpoint web
+     * Papago, JSON translatedText diteruskan apa adanya ke JS.
+     * Endpoint itu tidak mengirim header CORS (preflight 403, terbukti
+     * dari sandbox), jadi browser web tidak bisa memanggilnya langsung;
+     * di APK jalur native ini yang membuatnya jalan. Bahasa dibatasi
+     * daftar putih dan teks maks 5.000 karakter.
+     */
+    private WebResourceResponse fetchPapagoNative(
+            String source, String target, String text) {
+        if (!isAllowedPapagoLang(source) || !isAllowedPapagoLang(target)
+                || text == null || text.isEmpty() || text.length() > 5000) {
+            return textResponse(502, "Permintaan Papago tidak diizinkan");
+        }
+        HttpURLConnection conn = null;
+        try {
+            String form = "source=" + java.net.URLEncoder.encode(source, "UTF-8")
+                    + "&target=" + java.net.URLEncoder.encode(target, "UTF-8")
+                    + "&text=" + java.net.URLEncoder.encode(text, "UTF-8")
+                    + "&dict=false&useGlossary=false&honorific=false";
+            byte[] body = form.getBytes(StandardCharsets.UTF_8);
+            conn = (HttpURLConnection) new URL(
+                    "https://papago.naver.com/api/text/translation").openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(10000);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                            + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+            conn.setRequestProperty("Referer", "https://papago.naver.com/");
+            conn.setRequestProperty("Origin", "https://papago.naver.com");
+            conn.setRequestProperty("Accept-Language", "id");
+            conn.setRequestProperty("Content-Type",
+                    "application/x-www-form-urlencoded; charset=UTF-8");
+            conn.setFixedLengthStreamingMode(body.length);
+            OutputStream out = conn.getOutputStream();
+            out.write(body);
+            out.close();
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return textResponse(502, "Papago menjawab HTTP " + code);
+            }
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            return new WebResourceResponse("application/json", "UTF-8",
+                    200, "OK", headers, conn.getInputStream());
+        } catch (Exception e) {
+            if (conn != null) conn.disconnect();
+            return textResponse(502, "Gagal mengambil Papago: " + e.getMessage());
         }
     }
 

@@ -324,3 +324,55 @@ header CORS sehingga browser tidak bisa mengambilnya sendiri.
 
 Versi 3.1, cache service worker `teman-saenghwal-v13`, aset `?v=3.1`,
 APK versionCode 6 (build-apk.sh diperbarui, APK dibangun agen utama).
+
+## v3.2 — Papago (Naver) penerjemah utama + sumber Naver News
+
+Permintaan Wahyu: terjemahan jangan Google Translate sebagai utama
+(hasilnya kadang aneh untuk Bahasa Korea), pakai Papago/terjemahan
+Korea dari Naver; sumber berita juga ditambah Naver, jangan hanya
+Google. Dua-duanya Naver.
+
+- **Papago utama:** rantai terjemahan sekarang Papago (Naver) →
+  MyMemory → LibreTranslate publik → Google Translate cadangan
+  terakhir. Lingva dibuang karena backend-nya Google. Endpoint web
+  Papago tanpa kunci terbukti menjawab dari sandbox
+  (`POST papago.naver.com/api/text/translation`, form
+  source/target/text/dict/useGlossary/honorific, JSON
+  `translatedText`; contoh ko→id dan ja→id berhasil), tetapi tidak
+  mengirim header CORS dan preflight-nya 403, jadi browser web tidak
+  bisa memanggilnya langsung: di web percobaan Papago gagal cepat
+  lalu cadangan yang bekerja. Di APK, `MainActivity` mengambil
+  Papago native lewat endpoint `/papago` di origin appassets
+  (daftar putih bahasa, teks maks 5.000 karakter). Tombol Google
+  Translate di kartu dan lembar baca diganti tombol **Papago**
+  membuka `papago.naver.com/?sk=...&tk=id&st=...`. Kamus istilah
+  resmi tetap jalan sesudah terjemahan. Cache terjemahan lama era
+  Google tidak dipakai lagi: kunci cache baru
+  `teman-senghwal-terjemahan-v2` dan terjemahan tersimpan di cache
+  berita diterjemahkan ulang lewat rantai Papago.
+- **Naver News:** feed pencarian berita Naver
+  (`m.search.naver.com/search.naver?where=m_news`, urut terbaru)
+  ditambahkan untuk wilayah aktif 1/2/3 dan keselamatan pada profil
+  Korea, serta Visa E-9 & Orang Asing dan PMI di Korea (media
+  Korea). Kueri diturunkan dari kueri Google yang sama (`when:`
+  dibuang, `OR` menjadi `|`). Hasil HTML diurai (judul `.title`,
+  ringkasan `.body`, sumber `.prof`, waktu relatif Korea), digabung
+  dengan Google, judul mirip didedupe (normalisasi spasi/tanda
+  baca/awalan kurung, simpan ringkasan terlengkap), dan tiap kartu
+  serta lembar baca ditandai sumbernya Google atau Naver. Di APK
+  izin proksi native diperluas ke `m.search.naver.com/search.naver`
+  (tetap daftar putih, bukan proksi umum); di web lewat proksi
+  publik cadangan yang sama seperti RSS. OpenAPI Naver resmi tidak
+  dipakai karena butuh client ID/secret.
+- **Bukti endpoint dari sandbox:** Papago ko→id dan ja→id HTTP 200
+  tanpa kunci; CORS Papago tidak ada (preflight 403). Pencarian
+  berita Naver HTTP 200 dan terurai (15 judul per kueri uji,
+  termasuk kueri keselamatan dengan `|`, visa, dan PMI). Proksi
+  publik untuk web sedang rapuh saat diuji (AllOrigins 408/522,
+  corsproxy.io/cors.lol 401, Codetabs 521, r.jina.ai 403 untuk
+  Naver), jadi jalur Naver/Papago di web belum terbukti hidup;
+  jalur APK native memakai endpoint yang sama dengan yang terbukti
+  dari sandbox, tetapi belum teruji di HP fisik.
+
+Versi 3.2, cache service worker `teman-saenghwal-v14`, aset `?v=3.2`,
+APK versionCode 7 (build-apk.sh diperbarui, APK dibangun agen utama).
