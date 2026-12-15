@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v4.0 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v4.1 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '4.0';
+  var APP_VERSION = '4.1';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -52,7 +52,8 @@
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
   var SETTINGS_KEY = 'teman-senghwal-pengaturan-v1';
   var ALERT_SEEN_KEY = 'teman-senghwal-peringatan-dilihat-v1';
-  var FEED_CACHE_KEY = 'teman-senghwal-feed-cache-v1';
+  var FEED_CACHE_KEY = 'teman-senghwal-feed-cache-v2';
+  var OLD_FEED_CACHE_KEY = 'teman-senghwal-feed-cache-v1';
   /* Kunci lama masa nama Brief Pagi Daeso, dibaca sebagai cadangan migrasi. */
   var OLD_KEYS = { cache: 'brief-pagi-daeso-cache-v1', trans: 'brief-pagi-daeso-terjemahan-v1',
                    weather: 'brief-pagi-daeso-cuaca-v1' };
@@ -69,17 +70,59 @@
      agar tidak tertukar wilayah bernama sama di daerah lain. */
   var DEFAULT_SETTINGS = {
     mode: 'manual',
+    manualCountryCode: 'KR',
     location: null,
     regions: [
       { id: 'wilayah1', label: 'Daeso', ko: '대소읍' },
       { id: 'wilayah2', label: 'Eumseong', ko: '음성군' },
       { id: 'wilayah3', label: 'Geumwang', ko: '금왕읍' }
     ],
-    weather: { label: 'Daeso-eup', lat: 36.9678, lon: 127.5428 }
+    /* Cuaca manual bukan state bebas: ia terikat ke wilayah pertama.
+       forLabel/forKo adalah penanda eksplisit ikatan itu. State lama
+       v4.0 tidak punya penanda, jadi label/koordinat yang tidak cocok
+       dengan wilayah pertama (kasus lapangan: wilayah Daeso tetapi
+       cuaca nyangkut 안산시/Ansan) wajib dibuang saat migrasi. */
+    weather: { label: 'Daeso-eup', lat: 36.9678, lon: 127.5428,
+               forLabel: 'Daeso', forKo: '대소읍' }
   };
   function cleanText(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 40); }
   function validCoord(lat, lon) {
     return isFinite(lat) && lat >= -90 && lat <= 90 && isFinite(lon) && lon >= -180 && lon <= 180;
+  }
+  function placeNameKey(v) {
+    return cleanText(v, 60).toLowerCase()
+      .replace(/[\s_-]+/g, '')
+      .replace(/(eup|gun|si|gu|myeon|dong|do)$/, '')
+      .replace(/(읍|면|동|구|시|군|리)$/, '');
+  }
+  function weatherForRegion(region, label, lat, lon) {
+    return { label: cleanText(label, 60) || region.label,
+             lat: validCoord(lat, lon) ? lat : null,
+             lon: validCoord(lat, lon) ? lon : null,
+             forLabel: region.label, forKo: region.ko };
+  }
+  function defaultWeatherForRegion(region) {
+    /* Koordinat bawaan hanya diketahui pasti untuk Daeso. Wilayah
+       pertama lain yang koordinatnya belum ketemu ditandai pending
+       (lat/lon null) dan dicarikan lewat geocoding saat cuaca dimuat,
+       bukan diisi koordinat kota lain yang basi. */
+    if (placeNameKey(region.label) === 'daeso' || placeNameKey(region.ko) === '대소') {
+      return weatherForRegion(region, 'Daeso-eup', 36.9678, 127.5428);
+    }
+    return weatherForRegion(region, region.label, null, null);
+  }
+  function weatherMatchesRegion(weather, region) {
+    if (!weather || !region) return false;
+    if (weather.forLabel || weather.forKo) {
+      return cleanText(weather.forLabel, 60) === region.label &&
+             cleanText(weather.forKo, 60) === region.ko;
+    }
+    /* State lama tanpa penanda hanya dipercaya bila labelnya memang
+       wilayah pertama itu sendiri (Daeso-eup cocok Daeso/대소읍,
+       안산시 tidak cocok Daeso). */
+    var key = placeNameKey(weather.label);
+    return !!key && (key === placeNameKey(region.label) ||
+                     key === placeNameKey(region.ko));
   }
   function sanitizeLocation(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -107,14 +150,20 @@
         var label = cleanText(r.label), ko = cleanText(r.ko || r.local);
         if (label) out.regions[i].label = label;
         if (ko) out.regions[i].ko = ko;
+        if (r.broad) out.regions[i].broad = true; else delete out.regions[i].broad;
       });
     }
-    if (raw.weather) {
-      var lat = Number(raw.weather.lat), lon = Number(raw.weather.lon);
-      if (validCoord(lat, lon)) {
-        out.weather = { label: cleanText(raw.weather.label) || out.regions[0].label, lat: lat, lon: lon };
-      }
+    /* Migrasi v4.1: cuaca manual lama yang tidak terikat wilayah
+       pertama dibuang, diganti cuaca wilayah pertama itu sendiri. */
+    out.weather = defaultWeatherForRegion(out.regions[0]);
+    if (raw.weather && weatherMatchesRegion(raw.weather, out.regions[0])) {
+      var lat = raw.weather.lat == null ? null : Number(raw.weather.lat);
+      var lon = raw.weather.lon == null ? null : Number(raw.weather.lon);
+      out.weather = weatherForRegion(out.regions[0],
+        cleanText(raw.weather.label, 60) || out.regions[0].label, lat, lon);
     }
+    out.manualCountryCode = /^[A-Z]{2}$/.test(cleanText(raw.manualCountryCode, 2).toUpperCase())
+      ? cleanText(raw.manualCountryCode, 2).toUpperCase() : 'KR';
     out.location = sanitizeLocation(raw.location);
     out.mode = (raw.mode === 'lokasi' && out.location) ? 'lokasi' : 'manual';
     return out;
@@ -128,9 +177,11 @@
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
   }
   /* ---------- Profil negara: edisi berita, bahasa sumber, kata kunci ----------
-     Mode manual selalu Korea. Mode lokasi mengikuti negara hasil GPS:
-     Korea dan Jepang profil penuh, Indonesia tanpa terjemahan, negara lain
-     menyesuaikan edisi Google News dan bahasa sumbernya. */
+     Universal mengikuti kita sedang di mana: negara dari GPS reverse
+     geocoding atau wilayah manual hasil pencarian tempat. Korea,
+     Jepang, Indonesia profil penuh; negara lain memakai edisi Google
+     News dan bahasa setempat sejauh dikenal, lalu diterjemahkan ke
+     Bahasa Indonesia (Indonesia sendiri tidak diterjemahkan). */
   var PROFILES = {
     KR: { lang: 'ko', langLabel: 'Bahasa Korea', hl: 'ko', gl: 'KR', ceid: 'KR:ko',
       tz: 'Asia/Seoul', tzLabel: 'KST', countryLabel: 'Korea Selatan',
@@ -155,27 +206,86 @@
       alertTerms: ['peringatan dini', 'gempa', 'banjir', 'tsunami', 'orang hilang', 'evakuasi', 'amber'] }
   };
   var LANG_BY_COUNTRY = { CN: 'zh-CN', TW: 'zh-TW', HK: 'zh-TW', TH: 'th', VN: 'vi', MY: 'ms',
-    SG: 'en', PH: 'en', AU: 'en', NZ: 'en', GB: 'en-GB', US: 'en', CA: 'en', DE: 'de', FR: 'fr',
-    ES: 'es', IT: 'it', NL: 'nl', RU: 'ru', IN: 'en', AE: 'ar', SA: 'ar', QA: 'ar', TR: 'tr' };
+    BN: 'ms', SG: 'en', PH: 'en', AU: 'en', NZ: 'en', GB: 'en-GB', US: 'en', CA: 'en',
+    DE: 'de', FR: 'fr', ES: 'es', IT: 'it', NL: 'nl', BE: 'nl', RU: 'ru', IN: 'en',
+    AE: 'ar', SA: 'ar', QA: 'ar', KW: 'ar', TR: 'tr', BR: 'pt', PT: 'pt', PL: 'pl',
+    SE: 'sv', NO: 'no', DK: 'da', FI: 'fi', CZ: 'cs', HU: 'hu', RO: 'ro', GR: 'el',
+    UA: 'uk', MX: 'es', AR: 'es', CL: 'es', CO: 'es', PE: 'es', ZA: 'en', NG: 'en',
+    KE: 'en', EG: 'ar', PK: 'en', BD: 'bn', LK: 'en', NP: 'ne', KH: 'km', MM: 'my',
+    LA: 'lo' };
+  var TZ_BY_COUNTRY = { TH: 'Asia/Bangkok', VN: 'Asia/Ho_Chi_Minh',
+    MY: 'Asia/Kuala_Lumpur', SG: 'Asia/Singapore', PH: 'Asia/Manila',
+    CN: 'Asia/Shanghai', TW: 'Asia/Taipei', HK: 'Asia/Hong_Kong',
+    AU: 'Australia/Sydney', NZ: 'Pacific/Auckland', GB: 'Europe/London',
+    DE: 'Europe/Berlin', FR: 'Europe/Paris', ES: 'Europe/Madrid',
+    IT: 'Europe/Rome', NL: 'Europe/Amsterdam', RU: 'Europe/Moscow',
+    TR: 'Europe/Istanbul', AE: 'Asia/Dubai', SA: 'Asia/Riyadh',
+    IN: 'Asia/Kolkata', US: 'America/New_York', CA: 'America/Toronto' };
+  var LANG_LABEL = { ko: 'Bahasa Korea', ja: 'Bahasa Jepang', id: 'Bahasa Indonesia',
+    th: 'Bahasa Thai', vi: 'Bahasa Vietnam', ms: 'Bahasa Melayu',
+    'zh-CN': 'Bahasa Mandarin sederhana', 'zh-TW': 'Bahasa Mandarin tradisional',
+    en: 'Bahasa Inggris', 'en-GB': 'Bahasa Inggris', de: 'Bahasa Jerman',
+    fr: 'Bahasa Prancis', es: 'Bahasa Spanyol', it: 'Bahasa Italia',
+    nl: 'Bahasa Belanda', ru: 'Bahasa Rusia', ar: 'Bahasa Arab',
+    tr: 'Bahasa Turki', pt: 'Bahasa Portugis' };
+  var LOCAL_TERMS = {
+    th: { safety: '(ไฟไหม้ OR อุบัติเหตุ OR กู้ภัย)',
+      weather: '(อากาศ OR พยากรณ์อากาศ OR ฝนตกหนัก OR น้ำท่วม OR พายุ)',
+      civil: '(เทศกาล OR กิจกรรม OR ถนน OR รถเมล์ OR อากาศ)',
+      alert: '(เตือนภัย OR แผ่นดินไหว OR น้ำท่วม OR คนหาย OR อพยพ)',
+      alertTerms: ['เตือนภัย', 'แผ่นดินไหว', 'น้ำท่วม', 'คนหาย', 'อพยพ'] },
+    vi: { safety: '(cháy OR tai nạn OR cứu hỏa)',
+      weather: '(thời tiết OR mưa lớn OR bão OR ngập lụt OR cảnh báo)',
+      civil: '(lễ hội OR sự kiện OR đường OR xe buýt OR thời tiết)',
+      alert: '(cảnh báo khẩn cấp OR động đất OR lũ lụt OR mất tích OR sơ tán)',
+      alertTerms: ['cảnh báo khẩn cấp', 'động đất', 'lũ lụt', 'mất tích', 'sơ tán'] },
+    ms: { safety: '(kebakaran OR kemalangan OR bomba)',
+      weather: '(cuaca OR hujan lebat OR banjir OR ribut OR amaran)',
+      civil: '(festival OR acara OR jalan OR bas OR cuaca)',
+      alert: '(amaran kecemasan OR gempa bumi OR banjir OR orang hilang OR pemindahan)',
+      alertTerms: ['amaran kecemasan', 'gempa bumi', 'banjir', 'orang hilang'] },
+    'zh-CN': { safety: '(火灾 OR 消防 OR 事故)',
+      weather: '(天气 OR 气象 OR 暴雨 OR 台风 OR 寒潮 OR 警报)',
+      civil: '(活动 OR 节日 OR 市政府 OR 道路 OR 公交 OR 天气)',
+      alert: '(紧急警报 OR 地震 OR 洪水 OR 台风 OR 失踪 OR 疏散)',
+      alertTerms: ['紧急警报', '地震', '洪水', '台风', '失踪', '疏散'] },
+    'zh-TW': { safety: '(火災 OR 消防 OR 事故)',
+      weather: '(天氣 OR 氣象 OR 暴雨 OR 颱風 OR 寒流 OR 警報)',
+      civil: '(活動 OR 節日 OR 市政府 OR 道路 OR 公車 OR 天氣)',
+      alert: '(緊急警報 OR 地震 OR 洪水 OR 颱風 OR 失蹤 OR 疏散)',
+      alertTerms: ['緊急警報', '地震', '洪水', '颱風', '失蹤', '疏散'] }
+  };
   function deviceTz() {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Seoul'; }
     catch (e) { return 'Asia/Seoul'; }
   }
   function profileFor(cc) {
+    cc = cleanText(cc, 2).toUpperCase() || 'KR';
     if (PROFILES[cc]) return PROFILES[cc];
     var lang = LANG_BY_COUNTRY[cc] || 'en';
-    return { lang: lang, langLabel: 'bahasa setempat (' + lang + ')', hl: lang, gl: cc,
-      ceid: cc + ':' + lang, tz: deviceTz(), tzLabel: '', countryLabel: cc,
+    var terms = LOCAL_TERMS[lang] || {
       safety: '(fire OR accident OR emergency)',
       weather: '(weather OR "weather warning" OR storm OR "heavy rain" OR snow OR fog)',
       civil: '(event OR festival OR city hall OR road OR bus OR weather)',
       alert: '(emergency alert OR amber alert OR earthquake OR tsunami OR missing OR evacuation OR flood warning)',
-      alertTerms: ['emergency alert', 'amber alert', 'earthquake', 'tsunami', 'missing', 'evacuation', 'flood warning'] };
+      alertTerms: ['emergency alert', 'amber alert', 'earthquake', 'tsunami', 'missing', 'evacuation', 'flood warning']
+    };
+    return { lang: lang, langLabel: LANG_LABEL[lang] || ('bahasa setempat (' + lang + ')'),
+      hl: cc === 'HK' ? 'zh-HK' : lang, gl: cc,
+      ceid: cc === 'HK' ? 'HK:zh-Hant' : cc + ':' + lang,
+      tz: TZ_BY_COUNTRY[cc] || deviceTz(), tzLabel: '', countryLabel: cc,
+      safety: terms.safety, weather: terms.weather, civil: terms.civil,
+      alert: terms.alert, alertTerms: terms.alertTerms };
   }
   function isLocationMode() { return settings.mode === 'lokasi' && !!settings.location; }
-  function activeProfile() {
-    return isLocationMode() ? profileFor(settings.location.countryCode) : PROFILES.KR;
+  function activeCountryCode() {
+    return isLocationMode() ? settings.location.countryCode
+      : (settings.manualCountryCode || 'KR');
   }
+  function activeProfile() { return profileFor(activeCountryCode()); }
+  /* Kategori nasional Visa E-9/PMI hanya relevan di Korea atau mode
+     manual Korea. Di Jepang/negara lain jangan memaksa berita Korea. */
+  function koreaNationalRelevant() { return activeCountryCode() === 'KR'; }
   /* Tiga wilayah aktif: manual dari pengaturan, lokasi dari hasil GPS.
      Bentuk sama {id,label,local} agar tab, deteksi, dan kueri satu jalur. */
   function activeRegions() {
@@ -189,7 +299,32 @@
         { id: 'wilayah3', label: L.areaLabel, local: L.areaLocal, broad: true }
       ];
     }
-    return settings.regions.map(function (r) { return { id: r.id, label: r.label, local: r.ko }; });
+    return settings.regions.map(function (r) { return { id: r.id, label: r.label, local: r.ko, broad: !!r.broad }; });
+  }
+  /* Tanda tangan wilayah aktif: satu-satunya kunci sah untuk cache
+     berita lokal. Manual Ansan, manual Daeso, dan GPS Tokyo harus
+     punya tanda tangan berbeda; cache lama tidak boleh dipakai lintas
+     tanda tangan, walau negaranya sama. */
+  function activeRegionSignature() {
+    var regions = activeRegions(), p = activeProfile();
+    if (isLocationMode()) {
+      var L = settings.location;
+      return 'lokasi|' + L.countryCode + '|' + p.hl + '-' + p.gl + '|' +
+        regions.map(function (r) { return r.local; }).join('|') + '|' +
+        L.lat.toFixed(2) + ',' + L.lon.toFixed(2);
+    }
+    return 'manual|' + (settings.manualCountryCode || 'KR') + '|' + p.hl + '-' + p.gl + '|' +
+      regions.map(function (r) { return r.local; }).join('|');
+  }
+  function activeRegionDescription() {
+    var regions = activeRegions(), p = activeProfile();
+    var names = regions.map(function (r) { return r.label; })
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' · ');
+    var locals = regions.map(function (r) { return r.local; })
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' · ');
+    return (isLocationMode() ? 'GPS ' + settings.location.countryName : 'Manual') +
+      ' · ' + names + (locals && locals !== names ? ' (' + locals + ')' : '') +
+      ' · edisi ' + p.hl + '-' + p.gl;
   }
   function regionById(id) {
     var regions = activeRegions();
@@ -232,8 +367,8 @@
       .replace(/\s+(City|District|County|Province|Prefecture)$/i, '');
     return core.length >= 2 ? core : token;
   }
-  function regionQuery(region) {
-    var parent = activeRegions()[1];
+  function regionQuery(region, regions) {
+    var parent = (regions || activeRegions())[1];
     if (region.id === parent.id || region.broad) return region.local;
     if (region.local.indexOf(coreLocal(parent.local)) >= 0) return region.local;
     if (parent.local.indexOf(coreLocal(region.local)) >= 0) return region.local;
@@ -260,14 +395,15 @@
   }
   function buildFeeds() {
     var regions = activeRegions(), p = activeProfile();
+    var signature = activeRegionSignature();
     var r1 = regions[0], r2 = regions[1], r3 = regions[2];
     var googleFeeds = [
       { id: 'darurat', region: 'wilayah2', label: 'Peringatan darurat ' + r2.label, alertFeed: true,
         cat: 'darurat', priority: 0, query: r2.local + ' ' + p.alert + ' when:3d' },
       { id: 'wilayah1', region: 'wilayah1', label: r1.label, priority: 1,
-        query: regionQuery(r1) + ' when:7d' },
+        query: regionQuery(r1, regions) + ' when:7d' },
       { id: 'wilayah2', region: 'wilayah2', label: r2.label, priority: 2,
-        query: regionQuery(r2) + ' when:3d' },
+        query: regionQuery(r2, regions) + ' when:3d' },
       { id: 'keselamatan', region: 'wilayah2', label: 'Keselamatan ' + r2.label, priority: 3,
         query: r2.local + ' ' + p.safety + ' when:7d' },
       /* Feed cuaca khusus berlabel kategori eksplisit. Dulu tidak ada:
@@ -282,7 +418,7 @@
         query: '(' + r2.local + (r3.local && r3.local !== r2.local ? ' OR ' + r3.local : '') +
           ') ' + p.weather + ' when:7d' },
       { id: 'wilayah3', region: 'wilayah3', label: r3.label, priority: 7,
-        query: regionQuery(r3) + ' when:7d' },
+        query: regionQuery(r3, regions) + ' when:7d' },
       { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label, priority: 8,
         query: r2.local + ' ' + p.civil + ' when:7d' }
     ];
@@ -299,7 +435,25 @@
         naverVariant(googleFeeds[5], 7.5)  /* wilayah3 */
       ];
     }
-    return googleFeeds.concat(naverFeeds, NATIONAL_FEEDS);
+    /* Konteks wilayah dibekukan ke tiap feed saat dibangun. Hasil
+       fetch lama yang selesai sesudah ganti wilayah tidak boleh
+       dilabeli ulang memakai wilayah/profil aktif yang baru. */
+    googleFeeds.concat(naverFeeds).forEach(function (feed) {
+      feed.signature = signature;
+      feed.profile = p;
+      feed.regions = regions;
+      feed.lang = p.lang;
+      feed.edition = { hl: p.hl, gl: p.gl, ceid: p.ceid };
+    });
+    var national = !koreaNationalRelevant() ? [] : NATIONAL_FEEDS.map(function (feed) {
+      var copy = {};
+      Object.keys(feed).forEach(function (k) { copy[k] = feed[k]; });
+      copy.signature = 'nasional';
+      copy.profile = profileFor(copy.edition && copy.edition.gl === 'ID' ? 'ID' : 'KR');
+      copy.regions = regions;
+      return copy;
+    });
+    return googleFeeds.concat(naverFeeds, national);
   }
   /* Feed nasional untuk pekerja migran: tidak terikat wilayah GPS/manual,
      edisi dan bahasa sumbernya tetap walau pengguna sedang di Jepang.
@@ -411,10 +565,14 @@
     /* Percobaan terakhir dicatat saat pengambilan dimulai, bukan hanya
        saat berhasil: status tidak lagi "belum pernah" padahal aplikasi
        sedang/baru mencoba (screenshot lapangan v3.0). */
-    lastAttemptAt: null, attempting: false, lastAttemptFailed: false };
+    lastAttemptAt: null, attempting: false, lastAttemptFailed: false,
+    newsSignature: null, activeRegion: '' };
+  /* Generasi pengambilan berita: ganti wilayah/mode menaikkan nomor
+     ini, hasil fetch generasi lama dibuang seluruhnya. */
+  var newsSeq = 0;
   var els = {};
   ['list', 'status', 'refresh', 'clock', 'today', 'net-badge', 'w-temp', 'w-desc', 'w-detail', 'source-status',
-   'eyebrow', 'hero-sub', 'locate-btn', 'manual-btn', 'notify-btn', 'location-status', 'alert-zone',
+   'eyebrow', 'hero-sub', 'active-region-status', 'locate-btn', 'manual-btn', 'notify-btn', 'location-status', 'alert-zone',
    'diag-status', 'version-pill',
    'weather-place', 'weather-current', 'weather-search', 'weather-search-btn', 'weather-results',
    'weather-lat', 'weather-lon', 'settings-save', 'settings-reset', 'settings-status',
@@ -572,31 +730,49 @@
      menjawab 429/503 beruntun dan hampir semua kategori kosong. */
   var FEED_FRESH_MS = 30 * 60 * 1000;
   var FEED_STALE_MS = 24 * 3600 * 1000;
-  function loadFeedCache() {
+  function feedCacheSignature(feed) {
+    return feed && feed.signature ? feed.signature :
+      (feed && feed.national ? 'nasional' : activeRegionSignature());
+  }
+  function loadFeedCacheRoot() {
     try {
       var c = JSON.parse(localStorage.getItem(FEED_CACHE_KEY) || 'null');
-      if (c && c.signature === cacheSignature() && c.feeds) return c;
+      if (c && c.bySignature && typeof c.bySignature === 'object') return c;
     } catch (e) {}
-    return { signature: cacheSignature(), feeds: {} };
+    return { bySignature: {} };
   }
   function saveFeedCacheEntry(feed, items) {
     try {
-      var c = loadFeedCache();
-      c.feeds[feed.id] = { at: new Date().toISOString(), items: items };
-      localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(c));
+      /* Kunci cache adalah tanda tangan wilayah feed itu sendiri,
+         bukan wilayah aktif saat fetch selesai. Feed Eumseong lama
+         tidak bisa lagi tersimpan sebagai cache Ansan/Jepang. */
+      var signature = feedCacheSignature(feed);
+      var root = loadFeedCacheRoot();
+      if (!root.bySignature[signature]) root.bySignature[signature] = { feeds: {} };
+      root.bySignature[signature].feeds[feed.id] =
+        { at: new Date().toISOString(), items: items, query: feed.query };
+      var signatures = Object.keys(root.bySignature);
+      if (signatures.length > 6) {
+        signatures.filter(function (sig) {
+          return sig !== signature && sig !== 'nasional';
+        }).slice(0, signatures.length - 6).forEach(function (sig) {
+          delete root.bySignature[sig];
+        });
+      }
+      localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(root));
+      localStorage.removeItem(OLD_FEED_CACHE_KEY);
     } catch (e) { /* cache penuh: abaikan */ }
   }
   function cachedFeedItems(feed, maxAgeMs) {
-    var entry = loadFeedCache().feeds[feed.id];
-    if (!entry) {
-      /* Tanda tangan wilayah berubah (lokasi/manual): cache per-feed
-         lama tetap boleh jadi cadangan stale, bukan dibuang. */
-      try {
-        var raw = JSON.parse(localStorage.getItem(FEED_CACHE_KEY) || 'null');
-        if (raw && raw.feeds) entry = raw.feeds[feed.id];
-      } catch (e) {}
-    }
+    /* Hanya cache tanda tangan yang sama persis. Akar bug v4.0:
+       fallback lama membaca cache per-feed wilayah sebelumnya
+       (Eumseong) untuk manual Ansan/GPS Jepang karena id feed sama,
+       sehingga berita tidak pernah mengikuti wilayah baru. */
+    var signature = feedCacheSignature(feed);
+    var bucket = loadFeedCacheRoot().bySignature[signature];
+    var entry = bucket && bucket.feeds ? bucket.feeds[feed.id] : null;
     if (!entry || !Array.isArray(entry.items) || !entry.items.length) return null;
+    if (entry.query && entry.query !== feed.query) return null;
     var age = Date.now() - new Date(entry.at).getTime();
     if (!isFinite(age) || age > maxAgeMs) return null;
     var items = entry.items.filter(function (it) {
@@ -604,7 +780,7 @@
         isNationalRelevant(it.cat, (it.titleKo || '') + ' ' + (it.descKo || ''));
     });
     if (!items.length) return null;
-    return { items: items, at: entry.at, age: age };
+    return { items: items, at: entry.at, age: age, signature: signature };
   }
   function delay(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
   /* rss2json anonim mudah kena batas: sekali 429/503, feed berikutnya
@@ -618,7 +794,7 @@
      dari file:// sehingga origin fetch null dan semua jalur berita
      gagal, padahal versi web beritanya keluar. */
   var IS_APK = IS_APK_ORIGIN;
-  function fetchFeed(feed) {
+  function fetchFeed(feed, seq) {
     var isNaver = feed.provider === 'naver';
     var rss = isNaver ? naverUrl(feed) : feedUrl(feed.query, feed);
     var parse = isNaver ? parseNaverItems : parseXmlItems;
@@ -703,15 +879,19 @@
         } },
     ]);
     var errors = [];
+    function isCurrent() { return seq == null || seq === newsSeq; }
     function tryNext(i, retried) {
+      if (!isCurrent()) return Promise.resolve([]);
       if (i >= attempts.length) return Promise.reject(new Error(errors.join('; ')));
       /* Promise.resolve().then(run): lemparan sinkron apa pun dari
          run() menjadi rejection yang tertangkap .catch di bawah,
          bukan membunuh penjadwal (bug v3.3). */
       return Promise.resolve().then(function () { return attempts[i].run(); })
         .then(function (items) {
+        if (!isCurrent()) return [];
         if (!items.length) throw new Error('kosong');
-        state.feedLog.push({ label: feed.label, ok: true, via: attempts[i].name, count: items.length });
+        state.feedLog.push({ label: feed.label, ok: true, via: attempts[i].name, count: items.length,
+          query: feed.query, signature: feedCacheSignature(feed) });
         saveFeedCacheEntry(feed, items);
         return items;
       }).catch(function (e) {
@@ -747,11 +927,12 @@
           var i = started++;
           Promise.resolve().then(function () { return attempts[i].run(); })
             .then(function (items) {
-              if (settled) return;
+              if (settled || !isCurrent()) return;
               if (!items.length) throw new Error('kosong');
               settled = true;
               state.feedLog.push({ label: feed.label, ok: true,
-                via: attempts[i].name, count: items.length });
+                via: attempts[i].name, count: items.length,
+                query: feed.query, signature: feedCacheSignature(feed) });
               saveFeedCacheEntry(feed, items);
               resolve(items);
             }).catch(function (e) {
@@ -777,6 +958,7 @@
       });
     }
     return (IS_APK ? tryNext(0, false) : raceAttempts()).catch(function (e) {
+      if (!isCurrent()) return [];
       var stale = cachedFeedItems(feed, FEED_STALE_MS);
       if (stale) {
         state.staleFeeds++;
@@ -791,7 +973,7 @@
   /* Penjadwal feed: prioritas darurat/wilayah dulu, maksimal 2 feed
      bersamaan, jeda antar-mulai agar proksi gratis tidak dihantam.
      Cache segar dipakai tanpa jaringan kecuali muat ulang manual. */
-  function fetchAllFeeds(force, onProgress) {
+  function fetchAllFeeds(force, onProgress, seq) {
     var feeds = FEEDS.slice().sort(function (a, b) {
       return (a.priority || 9) - (b.priority || 9);
     });
@@ -802,19 +984,20 @@
       if (fresh) {
         groups[i] = fresh.items;
         state.cachedFeeds++;
-        state.feedLog.push({ label: feed.label, ok: true, via: 'cache segar', count: fresh.items.length });
+        state.feedLog.push({ label: feed.label, ok: true, via: 'cache segar', count: fresh.items.length,
+          query: feed.query, signature: feedCacheSignature(feed) });
       } else queue.push(i);
     });
     var idx = 0;
     function worker() {
-      if (idx >= queue.length) return Promise.resolve();
+      if ((seq != null && seq !== newsSeq) || idx >= queue.length) return Promise.resolve();
       var i = queue[idx++];
       var started = Date.now();
       /* Satu feed gagal total tidak boleh membunuh penjadwal dan
          membuang hasil feed lain yang sudah berhasil: tangkap di
          sini, catat, lanjut ke feed berikutnya. Hasil parsial
          langsung dilaporkan agar kartu tampil begitu ada berita. */
-      return Promise.resolve().then(function () { return fetchFeed(feeds[i]); })
+      return Promise.resolve().then(function () { return fetchFeed(feeds[i], seq); })
         .then(function (items) { groups[i] = items || []; })
         .catch(function (e) {
           groups[i] = [];
@@ -822,7 +1005,9 @@
             error: 'penjadwal: ' + (e && e.message ? e.message : String(e)) });
         })
         .then(function () {
-          if (onProgress) { try { onProgress(groups); } catch (e) {} }
+          if (onProgress && (seq == null || seq === newsSeq)) {
+            try { onProgress(groups); } catch (e) {}
+          }
           var wait = Math.max(0, 650 - (Date.now() - started));
           return delay(wait).then(worker);
         });
@@ -836,9 +1021,9 @@
       function () { return groups; });
   }
 
-  function detectRegion(text, fallback) {
+  function detectRegion(text, fallback, regionsArg) {
     /* Wilayah spesifik dulu, induk terakhir, agar berita desa tidak tertelan kabupaten. */
-    var regions = activeRegions();
+    var regions = regionsArg || activeRegions();
     var order = [regions[0], regions[2], regions[1]];
     for (var i = 0; i < order.length; i++) {
       var core = coreLocal(order[i].local);
@@ -846,19 +1031,19 @@
     }
     return fallback || 'wilayah2';
   }
-  function isAlertText(text) {
-    var terms = activeProfile().alertTerms, lower = text.toLowerCase();
+  function isAlertText(text, profile) {
+    var terms = (profile || activeProfile()).alertTerms, lower = text.toLowerCase();
     for (var i = 0; i < terms.length; i++) {
       if (text.indexOf(terms[i]) >= 0 || lower.indexOf(terms[i].toLowerCase()) >= 0) return true;
     }
     return false;
   }
-  function detectKeywords(text) {
+  function detectKeywords(text, profile) {
     var found = [], cats = {}, lower = text.toLowerCase();
     KEYWORDS.forEach(function (k) {
       if (lower.indexOf(k[0].toLowerCase()) >= 0 && found.indexOf(k[1]) < 0) { found.push(k[1]); cats[k[2]] = true; }
     });
-    if (isAlertText(text)) cats.darurat = true;
+    if (isAlertText(text, profile)) cats.darurat = true;
     /* Peringatan cuaca (호우경보/대설/주의보) masuk kategori Cuaca &
        peringatan, bukan tertelan Peringatan darurat. Zona peringatan
        tetap menampilkannya lewat isAlert. Darurat dipertahankan bila
@@ -938,7 +1123,7 @@
     var desc = cleanDesc(raw.description, parts.title, parts.source);
     if (feed.national && !isNationalRelevant(feed.cat, parts.title + ' ' + desc)) return null;
     var text = parts.title + ' ' + desc;
-    var kw = detectKeywords(text);
+    var kw = detectKeywords(text, feed.profile);
     var date = raw.pubDate ? new Date(raw.pubDate) : null;
     /* Feed nasional membawa bahasa dan kategorinya sendiri: judul media
        Indonesia tidak diterjemahkan, judul Korea diterjemahkan seperti biasa. */
@@ -948,12 +1133,12 @@
        kata kuncinya. */
     var effectiveCat = feed.cat || kw.cat;
     if (feed.cat === 'cuaca') {
-      var titleKw = detectKeywords(parts.title);
+      var titleKw = detectKeywords(parts.title, feed.profile);
       if (!(titleKw.cats && titleKw.cats.cuaca)) {
         effectiveCat = kw.cat !== 'cuaca' ? kw.cat : titleKw.cat;
       }
     }
-    var lang = feed.lang || activeProfile().lang;
+    var lang = feed.lang || (feed.profile && feed.profile.lang) || activeProfile().lang;
     var alreadyId = lang === 'id';
     return {
       /* titleKo/descKo = judul/deskripsi asli bahasa sumber (nama lama agar
@@ -964,11 +1149,11 @@
       link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
       descKo: desc.slice(0, 1200),
-      region: feed.national ? 'nasional' : detectRegion(text, feed.region),
+      region: feed.national ? 'nasional' : detectRegion(text, feed.region, feed.regions),
       regionLabel: feed.national ? feed.regionLabel : null,
       national: !!feed.national,
       cat: effectiveCat, keywords: kw.words, lang: lang,
-      isAlert: kw.cat === 'darurat' || !!feed.alertFeed || isAlertText(text),
+      isAlert: kw.cat === 'darurat' || !!feed.alertFeed || isAlertText(text, feed.profile),
       titleId: alreadyId ? parts.title : null,
       descId: alreadyId && desc ? desc.slice(0, 1200) : null,
       descState: alreadyId && desc ? 'ok' : 'belum',
@@ -1310,11 +1495,15 @@
     return Promise.resolve().then(function () { return tryProvider(0); });
   }
   var saveCacheTimer = null;
-  function saveCacheSoon() {
+  function saveCacheSoon(signature) {
     if (saveCacheTimer) return;
-    saveCacheTimer = setTimeout(function () { saveCacheTimer = null; saveCache(); }, 600);
+    var sig = signature || activeRegionSignature();
+    saveCacheTimer = setTimeout(function () {
+      saveCacheTimer = null;
+      if (sig === activeRegionSignature()) saveCache(sig);
+    }, 600);
   }
-  function translateItems(items) {
+  function translateItems(items, seq) {
     var cache = loadTransCache();
     /* Peringatan darurat dan kartu teratas diterjemahkan dulu, agar
        yang terlihat pengguna tidak menunggu antrean 100 judul. */
@@ -1328,7 +1517,7 @@
     queue.forEach(function (it) { it.transState = 'menunggu'; it.transNote = 'Menerjemahkan judul…'; });
     var idx = 0, okCount = 0;
     function worker() {
-      if (idx >= queue.length) return Promise.resolve();
+      if ((seq != null && seq !== newsSeq) || idx >= queue.length) return Promise.resolve();
       var it = queue[idx++];
       return translateText(it.titleKo, cache, it.lang || activeProfile().lang).then(function (out) {
         it.titleId = out.text; it.transState = 'ok';
@@ -1338,15 +1527,19 @@
         it.titleId = null; it.transState = 'gagal';
         it.transNote = 'Terjemahan mesin gagal — ringkasan kata kunci, judul asli di bawah';
       }).then(function () {
+        if (seq != null && seq !== newsSeq) return Promise.resolve();
         updateCard(it); updateReader(it);
         if (it.cat === 'darurat') renderAlerts();
-        saveCacheSoon();
+        saveCacheSoon(state.newsSignature);
         return worker();
       });
     }
     var workers = [];
     for (var w = 0; w < Math.min(3, queue.length); w++) workers.push(worker());
-    return Promise.all(workers).then(function () { saveCache(); return okCount; });
+    return Promise.all(workers).then(function () {
+      if (seq == null || seq === newsSeq) saveCache(state.newsSignature);
+      return okCount;
+    });
   }
   function keywordSummary(it) {
     /* Tag kartu sudah menyebut wilayah dan kategori; ringkasan cukup
@@ -1379,6 +1572,7 @@
   var weatherState = null;
   var weatherSource = 'belum'; /* live | cache | belum */
   var weatherFetch = null, weatherFetchKey = '', weatherLastFetchAt = 0;
+  var weatherSeq = 0; /* penanda generasi: fetch mode lama tidak menimpa mode baru */
   var skyRaf = 0, skyLastFrame = 0, skyPalette = null, skyParticles = null;
   var reducedMotion = false;
   try {
@@ -1490,9 +1684,13 @@
     thunder: '<path d="M7 14h9.5a3.8 3.8 0 0 0 .7-7.5A5.4 5.4 0 0 0 6.8 8 3.4 3.4 0 0 0 7 14Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.6 14.5 10 18.6h2.2L10.8 22l4-4.8h-2.3l1.4-2.7h-1.3Z" fill="currentColor"/>'
   };
   function showWeather(w, source) {
-    weatherState = normalizeWeather(w, activeWeather());
+    var active = activeWeather();
+    var normalized = normalizeWeather(w, active);
+    /* Penjaga terakhir bug cuaca nyangkut kota lama: cuaca yang
+       koordinatnya bukan tempat aktif tidak pernah ditampilkan. */
+    if (!normalized || !sameWeatherPlace(normalized, active)) return;
+    weatherState = normalized;
     weatherSource = source || 'live';
-    if (!weatherState) return;
     var s = weatherState, cond = weatherCondition(s);
     var phase = skyPhase(s, weatherWallMinutes(s));
     els['weather-place'].textContent = 'Cuaca ' + s.place;
@@ -1529,20 +1727,79 @@
   }
   function activeWeather() {
     if (isLocationMode()) {
-      return { label: settings.location.label, lat: settings.location.lat, lon: settings.location.lon };
+      return { label: settings.location.label, lat: settings.location.lat,
+               lon: settings.location.lon, mode: 'lokasi' };
     }
-    return settings.weather;
+    /* Jaga-jaga terakhir: cuaca manual yang tidak terikat wilayah
+       pertama tidak pernah dipakai, apa pun jalur state-nya. */
+    if (!weatherMatchesRegion(settings.weather, settings.regions[0])) {
+      settings.weather = defaultWeatherForRegion(settings.regions[0]);
+      saveSettings();
+    }
+    return { label: settings.weather.label, lat: settings.weather.lat,
+             lon: settings.weather.lon, mode: 'manual' };
+  }
+  function sameWeatherPlace(a, b) {
+    return !!a && !!b && validCoord(a.lat, a.lon) && validCoord(b.lat, b.lon) &&
+      Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
+  }
+  function resetWeatherDisplay(place) {
+    weatherState = null;
+    weatherSource = 'belum';
+    els['weather-place'].textContent = 'Cuaca ' + (place ? place.label : activeWeather().label);
+    els['w-temp'].textContent = '—°C';
+    els['w-desc'].textContent = 'memuat cuaca…';
+    els['w-detail'].textContent = 'Sumber: Open-Meteo';
+    var icon = document.getElementById('weather-icon');
+    if (icon) icon.innerHTML = WEATHER_ICONS.partly;
+    document.documentElement.setAttribute('data-weather-source', weatherSource);
+    startSky();
+  }
+  function ensureWeatherCoords(w0, seq) {
+    if (validCoord(w0.lat, w0.lon)) return Promise.resolve(w0);
+    var query = isLocationMode() ? settings.location.localName : settings.regions[0].ko;
+    return geocode(query).then(function (results) {
+      if (seq !== weatherSeq || !results.length) return null;
+      var place = results[0];
+      if (!isLocationMode()) {
+        settings.weather = weatherForRegion(settings.regions[0], place.name,
+          place.latitude, place.longitude);
+        saveSettings();
+        applySettingsToUi();
+      }
+      return activeWeather();
+    }).catch(function () { return null; });
   }
   function loadWeather(force) {
     var w0 = activeWeather();
-    var key = w0.lat.toFixed(3) + ',' + w0.lon.toFixed(3);
-    if (weatherFetch && weatherFetchKey === key) return weatherFetch;
+    var earlyKey = w0.mode + '|' + w0.label + '|' +
+      (validCoord(w0.lat, w0.lon) ? w0.lat.toFixed(3) + ',' + w0.lon.toFixed(3) : 'pending');
+    if (weatherFetch && weatherFetchKey === earlyKey) return weatherFetch;
     if (!force && weatherState && weatherSource === 'live' &&
-        Math.abs(weatherState.lat - w0.lat) < 0.01 &&
-        Math.abs(weatherState.lon - w0.lon) < 0.01 &&
+        sameWeatherPlace(weatherState, w0) &&
         Date.now() - weatherLastFetchAt < WEATHER_REFRESH_MS - 30000) {
       return Promise.resolve(weatherState);
     }
+    var seq = ++weatherSeq;
+    if (!validCoord(w0.lat, w0.lon)) {
+      resetWeatherDisplay(w0);
+      weatherFetchKey = earlyKey;
+      weatherFetch = ensureWeatherCoords(w0, seq).then(function (ready) {
+        if (seq !== weatherSeq) return null;
+        if (!ready || !validCoord(ready.lat, ready.lon)) {
+          els['w-desc'].textContent = 'cuaca belum terambil';
+          els['w-detail'].textContent = 'Koordinat ' + w0.label +
+            ' belum ketemu. Cari tempat di Pengaturan wilayah, lalu Simpan.';
+          return null;
+        }
+        return loadWeather(true);
+      });
+      return weatherFetch;
+    }
+    var key = earlyKey;
+    /* Ganti mode/wilayah: kartu dan background langsung mengikuti
+       tempat aktif, tidak menunggu fetch sambil menampilkan kota lama. */
+    if (!weatherState || !sameWeatherPlace(weatherState, w0)) resetWeatherDisplay(w0);
     weatherFetchKey = key;
     weatherLastFetchAt = Date.now();
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + w0.lat + '&longitude=' + w0.lon +
@@ -1577,35 +1834,31 @@
         tz: j.timezone, currentTime: j.current.time,
         lat: w0.lat, lon: w0.lon, place: w0.label, at: new Date().toISOString()
       }, w0);
+      /* Hasil generasi lama dibuang seluruhnya: tidak ditampilkan dan
+         tidak menimpa cache cuaca mode/wilayah yang baru. */
+      if (seq !== weatherSeq || !sameWeatherPlace(activeWeather(), w0)) return null;
       try { localStorage.setItem(WEATHER_KEY, JSON.stringify(w)); } catch (e) {}
-      /* Lokasi berubah saat pengambilan berjalan: hasil lama tidak
-         boleh menimpa cuaca lokasi baru. */
-      var nowPlace = activeWeather();
-      if (Math.abs(nowPlace.lat - w0.lat) < 0.01 && Math.abs(nowPlace.lon - w0.lon) < 0.01) {
-        showWeather(w, 'live');
-      }
+      showWeather(w, 'live');
       return w;
     }).catch(function () {
+      if (seq !== weatherSeq || !sameWeatherPlace(activeWeather(), w0)) return null;
       try {
         var cached = normalizeWeather(
           JSON.parse(lsGet(WEATHER_KEY, OLD_KEYS.weather) || 'null'), w0);
-        /* Cache cuaca tempat lain tidak boleh menyamar jadi cuaca di sini,
-           dan cache yang tampil selalu berlabel waktu, bukan live. */
-        if (cached && Math.abs(cached.lat - w0.lat) < 0.5 &&
-            Math.abs(cached.lon - w0.lon) < 0.5) {
+        /* Cache hanya sah untuk tempat yang sama persis. Radius lama
+           0,5 derajat terlalu longgar: kota tetangga bisa menyamar. */
+        if (cached && sameWeatherPlace(cached, w0) &&
+            placeNameKey(cached.place) === placeNameKey(w0.label)) {
           showWeather(cached, 'cache');
           return cached;
         }
       } catch (e) {}
-      if (!weatherState) {
-        weatherSource = 'belum';
-        els['w-desc'].textContent = 'cuaca belum terambil';
-        els['w-detail'].textContent = 'Periksa koneksi, lalu muat ulang. Sumber: Open-Meteo';
-        startSky();
-      }
+      resetWeatherDisplay(w0);
+      els['w-desc'].textContent = 'cuaca belum terambil';
+      els['w-detail'].textContent = 'Periksa koneksi, lalu muat ulang. Sumber: Open-Meteo';
       return null;
     }).then(function (w) {
-      if (weatherFetchKey === key) weatherFetch = null;
+      if (seq === weatherSeq) weatherFetch = null;
       return w;
     });
     return weatherFetch;
@@ -2013,8 +2266,12 @@
       return compactRowHtml(it, state.items.indexOf(it), pos);
     }).join('');
   }
-  /* Jumlah per filter: yang akan tampil bila filter itu diketuk,
-     filter lain yang sedang aktif tetap dihormati. */
+  /* Jumlah per filter adalah total berita pada dimensi itu sendiri,
+     tidak berubah mengikuti filter lain. Dulu hitungan silang membuat
+     wilayah Semua tampil 4 sedangkan kategori Semua tampil 100 saat
+     Siaga aktif, membingungkan. Sekarang Semua di kedua baris sama
+     (total berita), Siaga menunjukkan total peringatan, dan status
+     di bawah panel menunjukkan hasil irisan yang sedang tampil. */
   /* Label pil pendek satu baris (v3.9): nama lengkap tetap di
      aria-label, label terlihat tidak patah di tengah kata. */
   var CAT_SHORT = { semua: 'Semua', darurat: 'Siaga', keselamatan: 'Aman',
@@ -2023,18 +2280,18 @@
   function renderFilterCounts() {
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
-      var n = state.items.filter(function (it) {
-        return (id === 'semua' || it.national || it.region === id) &&
-               (state.cat === 'semua' || it.cat === state.cat);
+      var n = id === 'semua' ? state.items.length : state.items.filter(function (it) {
+        return it.national || it.region === id;
       }).length;
       var c = b.querySelector('.filter-count');
       if (c) c.textContent = state.items.length ? String(n) : '';
+      b.setAttribute('aria-label', (id === 'semua' ? 'Semua wilayah' : regionLabel(id) + ' hari ini') +
+        (state.items.length ? ', ' + n + ' berita' : ''));
     });
     document.querySelectorAll('[data-cat]').forEach(function (b) {
       var id = b.getAttribute('data-cat');
-      var n = state.items.filter(function (it) {
-        return (state.region === 'semua' || it.national || it.region === state.region) &&
-               (id === 'semua' || it.cat === id);
+      var n = id === 'semua' ? state.items.length : state.items.filter(function (it) {
+        return it.cat === id;
       }).length;
       var c = b.querySelector('.filter-count');
       if (c) c.textContent = state.items.length ? String(n) : '';
@@ -2880,7 +3137,8 @@
       ? 'Mengambil berita terbaru… percobaan terakhir ' + attemptWhen +
         (state.items.length ? ' · ' + items.length + ' berita tampil sementara' : '')
       : state.items.length
-      ? items.length + ' berita tampil · ' + regionName + ' · diperbarui ' + when +
+      ? items.length + ' berita tampil · ' + regionName + ' · ' +
+        activeRegionDescription() + ' · diperbarui ' + when +
         (state.fromCache ? ' · dari cache HP (offline/gagal ambil)'
           : state.staleFeeds ? ' · ' + state.staleFeeds + ' sumber dari cache terakhir'
           : state.cachedFeeds && state.cachedFeeds === FEEDS.length ? ' · dari cache segar'
@@ -2952,37 +3210,34 @@
       '<details class="feed-detail"><summary>Detail pengambilan</summary>' +
       '<p>' + esc(detail) + '</p></details>';
   }
-  function cacheSignature() {
-    /* Cache berita hanya sah untuk wilayah yang sama; berita Daeso tidak
-       boleh tampil menyamar sebagai berita Tokyo. */
-    if (isLocationMode()) {
-      var L = settings.location;
-      return 'lokasi|' + L.countryCode + '|' + L.localName + '|' + L.parentLocal;
-    }
-    return 'manual|' + settings.regions.map(function (r) { return r.ko; }).join('|');
-  }
-  function saveCache() {
+  function cacheSignature() { return activeRegionSignature(); }
+  function saveCache(signature) {
+    var sig = signature || activeRegionSignature();
+    /* Jangan pernah menyimpan berita wilayah lama dengan tanda
+       tangan wilayah baru (keracunan cache akar bug v4.0). */
+    if (sig !== activeRegionSignature()) return;
+    if (state.newsSignature && state.newsSignature !== sig) return;
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
         items: state.items, updatedAt: state.updatedAt,
-        lastAttemptAt: state.lastAttemptAt, signature: cacheSignature()
+        lastAttemptAt: state.lastAttemptAt, signature: sig,
+        activeRegion: activeRegionDescription()
       }));
+      localStorage.removeItem(OLD_FEED_CACHE_KEY);
     } catch (e) { /* abaikan */ }
   }
   function loadCache() {
     try {
+      localStorage.removeItem(OLD_FEED_CACHE_KEY);
       var c = JSON.parse(lsGet(CACHE_KEY, OLD_KEYS.cache) || 'null');
       if (c && Array.isArray(c.items) && c.items.length) {
-        if (c.signature && c.signature !== cacheSignature()) {
-          /* Beda wilayah persis tetapi negara sama (mis. mode lokasi
-             Geumwang vs manual Daeso, sama-sama Korea): cache tetap
-             tampil saat pengambilan gagal, berlabel cache HP, daripada
-             layar kosong. Beda negara tetap ditolak. */
-          var sigCountry = function (sig) {
-            var parts = String(sig || '').split('|');
-            return parts[0] === 'lokasi' ? parts[1] : 'KR';
-          };
-          if (sigCountry(c.signature) !== sigCountry(cacheSignature())) return false;
+        /* Hanya tanda tangan sama persis. Cache Eumseong tidak tampil
+           sebagai Ansan walau sama-sama Korea, dan tidak tampil
+           sebagai Jepang. Layar kosong jujur lebih baik daripada
+           berita wilayah lama menyamar wilayah aktif. */
+        if (!c.signature || c.signature !== cacheSignature()) {
+          try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+          return false;
         }
         var oldRegion = { daeso: 'wilayah1', eumseong: 'wilayah2', geumwang: 'wilayah3' };
         c.items.forEach(function (it) {
@@ -2994,9 +3249,6 @@
             it.regionLabel = it.lang === 'id' ? 'Indonesia–Korea' : 'Korea · nasional';
           }
           if (!it.articleState) it.articleState = it.articleId ? 'ok' : 'belum';
-          /* v3.2: terjemahan tersimpan dari era Google Translate tidak
-             dipakai lagi; judul/ringkasan/isi diterjemahkan ulang lewat
-             rantai Papago. Berita Bahasa Indonesia tidak disentuh. */
           if (it.lang !== 'id' && !/Papago/.test(it.transNote || '')) {
             it.titleId = null; it.transState = 'menunggu';
             it.transNote = 'Menerjemahkan judul…';
@@ -3013,6 +3265,8 @@
             isNationalRelevant(it.cat, (it.titleKo || '') + ' ' + (it.descKo || ''));
         });
         state.updatedAt = c.updatedAt; state.fromCache = true;
+        state.newsSignature = c.signature;
+        state.activeRegion = activeRegionDescription();
         if (c.lastAttemptAt && !state.lastAttemptAt) state.lastAttemptAt = c.lastAttemptAt;
         return true;
       }
@@ -3021,19 +3275,27 @@
   }
 
   var refreshing = false;
+  var refreshingSignature = null;
   function refresh(force) {
-    if (refreshing) {
-      loadWeather(true);
-      /* Klik refresh saat pengambilan berjalan tetap diberi umpan balik,
-         bukan diam seperti bug lapangan. */
+    var signature = activeRegionSignature();
+    if (refreshing && refreshingSignature === signature && !force) {
+      loadWeather(false);
       els['net-badge'].textContent = 'Memuat ulang…';
-      els.status.textContent = 'Pengambilan berita sedang berjalan…';
+      els.status.textContent = 'Pengambilan berita ' + activeRegionDescription() + ' sedang berjalan…';
       return Promise.resolve();
     }
+    /* Wilayah/mode berubah saat fetch lama berjalan: jangan menunggu
+       fetch lama. Generasi baru dimulai sekarang, hasil lama dibuang.
+       Ini akar berita tetap Eumseong sesudah manual Ansan/GPS Jepang. */
+    var seq = ++newsSeq;
     refreshing = true;
+    refreshingSignature = signature;
     state.attempting = true;
     state.lastAttemptAt = new Date().toISOString();
     state.lastAttemptFailed = false;
+    state.newsSignature = signature;
+    state.activeRegion = activeRegionDescription();
+    if (state.items.length && state.newsSignature !== signature) state.items = [];
     FEEDS = buildFeeds();
     state.staleFeeds = 0; state.cachedFeeds = 0;
     els.refresh.classList.add('spinning');
@@ -3044,48 +3306,57 @@
       els['dock-refresh'].disabled = true;
     }
     els['net-badge'].textContent = 'Memuat ulang…';
-    els.status.textContent = 'Mengambil berita terbaru dari sumber ' +
-      activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
+    els.status.textContent = 'Mengambil berita ' + state.activeRegion + '…';
     state.feedLog = [];
     loadWeather(!!force);
     var gotPartial = false;
+    function isCurrent() {
+      return seq === newsSeq && signature === activeRegionSignature();
+    }
     return fetchAllFeeds(!!force, function (groups) {
+      if (!isCurrent()) return;
       var partial = dedupe([].concat.apply([], groups));
       if (partial.length) {
         gotPartial = true;
         state.items = partial;
+        state.newsSignature = signature;
         state.fromCache = false;
         render();
       }
-    }).then(function (groups) {
+    }, seq).then(function (groups) {
+      if (!isCurrent()) return null;
       var all = dedupe([].concat.apply([], groups));
       if (!all.length) {
         state.lastAttemptFailed = true;
-        if (!loadCache()) { state.items = []; state.fromCache = false; }
-        /* updatedAt hanya untuk keberhasilan/cache, bukan percobaan gagal. */
-        saveCache();
+        if (!loadCache()) {
+          state.items = []; state.fromCache = false; state.newsSignature = signature;
+        }
+        saveCache(signature);
         render();
-        return translateItems(state.items);
+        return translateItems(state.items, seq);
       }
       state.items = all;
+      state.newsSignature = signature;
       state.fromCache = state.cachedFeeds === FEEDS.length;
       state.updatedAt = new Date().toISOString();
       render();
       notifyNewAlerts();
-      /* Terjemahan berjalan di latar; tombol refresh tidak terkunci
-         menunggu semua judul selesai. Kartu diperbarui satu per satu. */
-      translateItems(state.items).then(function () {
-        saveCache(); render(); notifyNewAlerts();
+      translateItems(state.items, seq).then(function () {
+        if (!isCurrent()) return;
+        saveCache(signature); render(); notifyNewAlerts();
       });
       return null;
     }).catch(function () {
+      if (!isCurrent()) return;
       state.lastAttemptFailed = true;
       if (gotPartial && state.items.length) { /* parsial tetap tampil */ }
-      else if (!loadCache()) state.items = [];
-      saveCache();
+      else if (!loadCache()) { state.items = []; state.newsSignature = signature; }
+      saveCache(signature);
       render();
     }).then(function () {
+      if (!isCurrent()) return;
       refreshing = false;
+      refreshingSignature = null;
       state.attempting = false;
       els.refresh.classList.remove('spinning');
       els.refresh.disabled = false;
@@ -3158,6 +3429,9 @@
       seen[p[1]] = true; uniq.push(p);
     });
     if (!uniq.length) return null;
+    /* Bangkok: locality/kota/provinsi sama, negara beda. Wilayahnya
+       Bangkok/Bangkok/Thailand, bukan Bangkok/Thailand/Thailand. */
+    if (uniq.length === 2) uniq.splice(1, 0, uniq[0]);
     while (uniq.length < 3) uniq.push(uniq[uniq.length - 1]);
     return sanitizeLocation({
       label: uniq[0][0], localName: uniq[0][1],
@@ -3180,12 +3454,56 @@
     });
   }
   function clearNewsForModeSwitch() {
+    /* Berita wilayah lama langsung hilang dari layar; fetch lama
+       yang masih berjalan dibuang lewat generasi newsSeq di refresh. */
     state.items = []; state.updatedAt = null; state.fromCache = false;
+    state.feedLog = []; state.staleFeeds = 0; state.cachedFeeds = 0;
+    state.newsSignature = activeRegionSignature();
+    state.activeRegion = activeRegionDescription();
     state.region = 'semua';
     document.querySelectorAll('[data-region]').forEach(function (x) {
       x.classList.toggle('active', x.getAttribute('data-region') === 'semua');
     });
-    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+    try {
+      localStorage.removeItem(CACHE_KEY);
+      localStorage.removeItem(OLD_FEED_CACHE_KEY);
+    } catch (e) {}
+    render();
+  }
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    var rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  var locationCheckBusy = false;
+  function checkLocationMoved() {
+    if (!isLocationMode() || locationCheckBusy || !('geolocation' in navigator)) {
+      return Promise.resolve(false);
+    }
+    locationCheckBusy = true;
+    return new Promise(function (resolve) {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var lat = pos.coords.latitude, lon = pos.coords.longitude;
+        var old = settings.location;
+        if (distanceKm(old.lat, old.lon, lat, lon) < 10) {
+          locationCheckBusy = false; resolve(false); return;
+        }
+        reverseGeocode(lat, lon).then(function (loc) {
+          locationCheckBusy = false;
+          if (!loc) { resolve(false); return; }
+          var before = activeRegionSignature();
+          settings.location = loc; settings.mode = 'lokasi'; saveSettings();
+          if (activeRegionSignature() === before) { resolve(false); return; }
+          resetWeatherDisplay(activeWeather());
+          clearNewsForModeSwitch();
+          applySettingsToUi(); tickClock(); refresh(true);
+          resolve(true);
+        }).catch(function () { locationCheckBusy = false; resolve(false); });
+      }, function () { locationCheckBusy = false; resolve(false); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
   }
   function useMyLocation() {
     var btn = els['locate-btn'];
@@ -3206,6 +3524,7 @@
           settings.location = loc;
           settings.mode = 'lokasi';
           saveSettings();
+          resetWeatherDisplay(activeWeather());
           clearNewsForModeSwitch();
           if (els['app-version']) els['app-version'].textContent = 'Teman Saenghwal v' + APP_VERSION;
           if (els['version-pill']) els['version-pill'].textContent =
@@ -3228,17 +3547,24 @@
             ? 'Izin lokasi ditolak. Aktifkan izin lokasi untuk situs ini di pengaturan browser, atau pakai wilayah manual.'
             : 'Lokasi tidak ketemu (GPS lemah atau waktu habis). Coba di luar ruangan, atau pakai wilayah manual.';
         resolve(false);
-      }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
   }
   function useManualMode() {
     settings.mode = 'manual';
     saveSettings();
+    resetWeatherDisplay(activeWeather());
     clearNewsForModeSwitch();
     applySettingsToUi();
     tickClock();
     refresh(true);
   }
+
+  /* Pilihan pencarian cuaca hanya pending sampai Simpan ditekan.
+     Dulu pilihan itu langsung mengubah settings.weather global,
+     sehingga cuaca bisa nyangkut kota hasil pencarian (Ansan)
+     padahal wilayah manual tetap Daeso dan belum disimpan. */
+  var pendingWeatherSelection = null;
 
   /* ---------- Pengaturan wilayah: UI dan geocoding ---------- */
   function applySettingsToUi() {
@@ -3262,7 +3588,12 @@
     els['hero-sub'].textContent = isLocationMode()
       ? 'Berita sekitar ' + settings.location.label + ', ' + settings.location.countryName +
         ', diterjemahkan dari ' + p.langLabel + '.'
-      : 'Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.';
+      : 'Berita sekitar ' + regions[0].label + ', diterjemahkan dari ' + p.langLabel + '.';
+    state.activeRegion = activeRegionDescription();
+    if (els['active-region-status']) {
+      els['active-region-status'].textContent =
+        'Berita mengikuti: ' + state.activeRegion;
+    }
     els['locate-btn'].classList.toggle('active', isLocationMode());
     els['manual-btn'].classList.toggle('active', !isLocationMode());
     if (els['dock-locate']) els['dock-locate'].classList.toggle('active', isLocationMode());
@@ -3271,7 +3602,8 @@
         ' · ' + settings.location.countryName + ' (' + settings.location.localName + '). ' +
         'Ketuk lagi untuk memperbarui posisi.'
       : 'Mode manual: ' + settings.regions.map(function (r) { return r.label; }).join(', ') +
-        '. Ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.';
+        ' (' + settings.regions.map(function (r) { return r.ko; }).join(' · ') + '). ' +
+        'Berita, tab, dan cuaca mengikuti wilayah manual ini.';
     updateNotifyBtn();
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
@@ -3284,19 +3616,37 @@
       b.setAttribute('title', regionLabel(id) + ' hari ini');
     });
     document.querySelectorAll('[data-cat]').forEach(function (b) {
+      var cat = b.getAttribute('data-cat');
       var label = b.querySelector('.filter-label');
-      var short = CAT_SHORT[b.getAttribute('data-cat')];
+      var short = CAT_SHORT[cat];
       if (label && short) label.textContent = short;
+      if (cat === 'visa' || cat === 'pmi') b.hidden = !koreaNationalRelevant();
     });
-    if (!weatherState) els['weather-place'].textContent = 'Cuaca ' + activeWeather().label;
-    els['weather-current'].textContent = 'Koordinat cuaca sekarang: ' + settings.weather.label +
-      ' (' + settings.weather.lat + ', ' + settings.weather.lon + ').';
-    settings.regions.forEach(function (r, i) {
+    if (!koreaNationalRelevant() && (state.cat === 'visa' || state.cat === 'pmi')) {
+      state.cat = 'semua';
+      document.querySelectorAll('[data-cat]').forEach(function (x) {
+        x.classList.toggle('active', x.getAttribute('data-cat') === 'semua');
+      });
+    }
+    var activePlace = activeWeather();
+    if (!weatherState || !sameWeatherPlace(weatherState, activePlace)) {
+      resetWeatherDisplay(activePlace);
+    }
+    var shownWeather = pendingWeatherSelection || settings.weather;
+    els['weather-current'].textContent = validCoord(shownWeather.lat, shownWeather.lon)
+      ? 'Koordinat cuaca wilayah pertama: ' + shownWeather.label +
+        ' (' + shownWeather.lat + ', ' + shownWeather.lon + ')' +
+        (pendingWeatherSelection ? ' — belum disimpan.' : '.')
+      : 'Koordinat cuaca wilayah pertama ' + settings.regions[0].label +
+        ' belum ketemu; akan dicari otomatis saat cuaca dimuat.';
+    var formRegions = pendingWeatherSelection && pendingWeatherSelection.regions
+      ? pendingWeatherSelection.regions : settings.regions;
+    formRegions.forEach(function (r, i) {
       els['r' + (i + 1) + '-label'].value = r.label;
       els['r' + (i + 1) + '-ko'].value = r.ko;
     });
-    els['weather-lat'].value = settings.weather.lat;
-    els['weather-lon'].value = settings.weather.lon;
+    els['weather-lat'].value = validCoord(shownWeather.lat, shownWeather.lon) ? shownWeather.lat : '';
+    els['weather-lon'].value = validCoord(shownWeather.lat, shownWeather.lon) ? shownWeather.lon : '';
   }
   function geocode(name) {
     var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(name) +
@@ -3307,6 +3657,23 @@
   }
   function placeName(place) {
     return [place.name, place.admin2, place.admin1].filter(Boolean).join(', ');
+  }
+  function regionsFromPlace(place, query) {
+    var cc = cleanText(place.country_code, 2).toUpperCase() || 'KR';
+    var label = /^[A-Za-z][A-Za-z .'-]*$/.test(query || '') ? query : place.name;
+    var parent = place.admin1 || place.admin2 || place.name;
+    var countryLocal = cc === 'KR' ? '대한민국' : cc === 'JP' ? '日本' :
+      (place.country || cc);
+    var countryLabel = cc === 'KR' ? 'Korea Selatan' : cc === 'JP' ? 'Jepang' :
+      (place.country || cc);
+    return {
+      countryCode: cc,
+      regions: [
+        { id: 'wilayah1', label: cleanText(label, 60), ko: cleanText(place.name, 60) },
+        { id: 'wilayah2', label: cleanText(parent, 60), ko: cleanText(parent, 60) },
+        { id: 'wilayah3', label: countryLabel, ko: countryLocal, broad: true }
+      ]
+    };
   }
   function searchWeatherPlace() {
     var q = cleanText(els['weather-search'].value, 60);
@@ -3326,9 +3693,37 @@
       els['weather-results'].querySelectorAll('[data-place]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var place = results[Number(btn.getAttribute('data-place'))];
-          settings.weather = { label: place.name, lat: place.latitude, lon: place.longitude };
-          applySettingsToUi();
-          els['settings-status'].textContent = 'Koordinat cuaca dipilih: ' + placeName(place) + '. Tekan Simpan untuk memakai.';
+          var cc = cleanText(place.country_code, 2).toUpperCase() || 'KR';
+          function finishSelection(derived, weatherLabel) {
+            pendingWeatherSelection = { label: weatherLabel || place.name,
+              lat: place.latitude, lon: place.longitude,
+              regions: derived.regions, countryCode: derived.countryCode };
+            applySettingsToUi();
+            els['settings-status'].textContent = 'Wilayah manual dipilih: ' +
+              derived.regions.map(function (r) { return r.label; }).join(', ') +
+              ' (' + derived.regions.map(function (r) { return r.ko; }).join(' · ') +
+              '). Tekan Simpan agar berita, tab, dan cuaca mengikuti wilayah ini; sebelum disimpan wilayah aktif tidak berubah.';
+          }
+          if (cc === 'KR') {
+            finishSelection(regionsFromPlace(place, q), place.name);
+          } else {
+            /* Nama hasil geocoding Korea untuk Tokyo/Bangkok adalah
+               transliterasi Korea, tidak cocok jadi kueri edisi
+               Jepang/Thai. Ambil nama lokal sebenarnya dari koordinat
+               lewat reverse geocoding yang sama dengan mode GPS. */
+            els['settings-status'].textContent =
+              'Mengenali nama lokal ' + placeName(place) + '…';
+            reverseGeocode(place.latitude, place.longitude).then(function (loc) {
+              if (!loc) throw new Error('wilayah tidak dikenali');
+              finishSelection({ countryCode: loc.countryCode, regions: [
+                { id: 'wilayah1', label: loc.label, ko: loc.localName },
+                { id: 'wilayah2', label: loc.parentLabel, ko: loc.parentLocal },
+                { id: 'wilayah3', label: loc.areaLabel, ko: loc.areaLocal, broad: true }
+              ] }, loc.localName);
+            }).catch(function () {
+              finishSelection(regionsFromPlace(place, q), place.name);
+            });
+          }
         });
       });
     }).catch(function () {
@@ -3337,56 +3732,113 @@
   }
   function readSettingsForm() {
     var regions = settings.regions.map(function (r, i) {
-      return { id: r.id,
+      var out = { id: r.id,
         label: cleanText(els['r' + (i + 1) + '-label'].value) || r.label,
         ko: cleanText(els['r' + (i + 1) + '-ko'].value) || r.ko };
+      var pendingRegion = pendingWeatherSelection && pendingWeatherSelection.regions
+        ? pendingWeatherSelection.regions[i] : null;
+      if ((pendingRegion && pendingRegion.broad &&
+           out.ko === pendingRegion.ko) ||
+          /^(대한민국|日本|Korea Selatan|Jepang)$/.test(out.ko)) out.broad = true;
+      return out;
     });
     var lat = Number(els['weather-lat'].value), lon = Number(els['weather-lon'].value);
-    var weather = settings.weather;
-    if (isFinite(lat) && lat >= -90 && lat <= 90 && isFinite(lon) && lon >= -180 && lon <= 180 &&
-        (lat !== weather.lat || lon !== weather.lon)) {
-      weather = { label: regions[0].label, lat: lat, lon: lon };
+    var weather;
+    if (pendingWeatherSelection && validCoord(lat, lon) &&
+        Math.abs(lat - pendingWeatherSelection.lat) < 0.000001 &&
+        Math.abs(lon - pendingWeatherSelection.lon) < 0.000001) {
+      /* Pencarian tempat eksplisit: koordinat + label cuaca wilayah
+         pertama berubah, terikat ke wilayah pertama pada form. */
+      weather = weatherForRegion(regions[0], pendingWeatherSelection.label, lat, lon);
+    } else if (validCoord(lat, lon) &&
+        (!validCoord(settings.weather.lat, settings.weather.lon) ||
+         Math.abs(lat - settings.weather.lat) > 0.000001 ||
+         Math.abs(lon - settings.weather.lon) > 0.000001 ||
+         !weatherMatchesRegion(settings.weather, regions[0]))) {
+      weather = weatherForRegion(regions[0], regions[0].label, lat, lon);
+    } else if (weatherMatchesRegion(settings.weather, regions[0])) {
+      weather = weatherForRegion(regions[0], settings.weather.label,
+        settings.weather.lat, settings.weather.lon);
+    } else {
+      weather = defaultWeatherForRegion(regions[0]);
     }
     /* Menyimpan wilayah manual mengaktifkan mode manual; lokasi GPS
        tersimpan tidak dihapus, tinggal ketuk Ikuti lokasiku lagi. */
     return sanitizeSettings({ regions: regions, weather: weather,
+      manualCountryCode: pendingWeatherSelection && pendingWeatherSelection.countryCode
+        ? pendingWeatherSelection.countryCode : settings.manualCountryCode,
       mode: 'manual', location: settings.location });
   }
-  function saveSettingsFromForm() {
-    var before = settings.regions[0].ko;
-    settings = readSettingsForm();
+  function finalizeSaveSettings(next) {
+    settings = next;
+    pendingWeatherSelection = null;
     saveSettings();
+    resetWeatherDisplay(activeWeather());
     applySettingsToUi();
-    /* Berita cache wilayah lama tidak relevan lagi. */
-    state.items = []; state.updatedAt = null; state.fromCache = false;
-    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
-    var note = 'Pengaturan tersimpan: ' + settings.regions.map(function (r) { return r.label; }).join(', ') + '.';
-    if (settings.regions[0].ko !== before) {
-      /* Cuaca mengikuti wilayah pertama: cari koordinat nama Korea barunya. */
-      geocode(settings.regions[0].ko).then(function (results) {
-        if (results.length) {
-          settings.weather = { label: results[0].name, lat: results[0].latitude, lon: results[0].longitude };
-          saveSettings(); applySettingsToUi();
-          els['settings-status'].textContent = note + ' Cuaca mengikuti ' + placeName(results[0]) + '.';
-        } else {
-          els['settings-status'].textContent = note + ' Koordinat cuaca belum ketemu otomatis, cari manual di panel ini.';
-        }
-        loadWeather(true);
-      }).catch(function () {
-        els['settings-status'].textContent = note + ' Pencarian koordinat cuaca gagal, isi manual bila perlu.';
-      });
-    } else {
-      els['settings-status'].textContent = note;
-    }
+    clearNewsForModeSwitch();
+    els['settings-status'].textContent = 'Pengaturan tersimpan. Berita mengikuti: ' +
+      activeRegionDescription() + '. Cuaca mengikuti ' + settings.weather.label + '.';
     refresh(true);
+  }
+  function saveSettingsFromForm() {
+    var next = readSettingsForm();
+    var r = next.regions;
+    var staleDefaults = !pendingWeatherSelection &&
+      placeNameKey(r[0].label) !== 'daeso' && placeNameKey(r[0].ko) !== '대소' &&
+      placeNameKey(r[1].ko) === '음성' && placeNameKey(r[2].ko) === '금왕';
+    if (!staleDefaults) { finalizeSaveSettings(next); return; }
+    /* Pengguna mengganti wilayah pertama menjadi Ansan tetapi induk/
+       tetangga masih bawaan Eumseong/Geumwang: induk basi itu yang
+       membuat berita tetap Eumseong. Cari induk sebenarnya dari
+       wilayah pertama, lalu simpan sebagai satu wilayah manual utuh. */
+    els['settings-status'].textContent =
+      'Mencari wilayah induk ' + r[0].label + ' agar berita tidak nyangkut Eumseong…';
+    geocode(r[0].ko).then(function (results) {
+      if (!results.length && r[0].label !== r[0].ko) return geocode(r[0].label);
+      return results;
+    }).then(function (results) {
+      if (results && results.length) {
+        var place = results[0];
+        var derived = regionsFromPlace(place, r[0].label);
+        next.regions = derived.regions;
+        next.manualCountryCode = derived.countryCode;
+        if (!validCoord(next.weather.lat, next.weather.lon) ||
+            (Math.abs(next.weather.lat - 36.9678) < 0.000001 &&
+             Math.abs(next.weather.lon - 127.5428) < 0.000001)) {
+          next.weather = weatherForRegion(next.regions[0], place.name,
+            place.latitude, place.longitude);
+        } else {
+          next.weather = weatherForRegion(next.regions[0], next.weather.label,
+            next.weather.lat, next.weather.lon);
+        }
+      } else {
+        next.regions = [r[0],
+          { id: 'wilayah2', label: r[0].label, ko: r[0].ko },
+          { id: 'wilayah3', label: 'Korea Selatan', ko: '대한민국', broad: true }];
+        next.manualCountryCode = 'KR';
+        if (Math.abs(next.weather.lat - 36.9678) < 0.000001 &&
+            Math.abs(next.weather.lon - 127.5428) < 0.000001) {
+          next.weather = defaultWeatherForRegion(next.regions[0]);
+        }
+      }
+      finalizeSaveSettings(sanitizeSettings(next));
+    }).catch(function () {
+      next.regions = [r[0],
+        { id: 'wilayah2', label: r[0].label, ko: r[0].ko },
+        { id: 'wilayah3', label: 'Korea Selatan', ko: '대한민국', broad: true }];
+      next.manualCountryCode = 'KR';
+      finalizeSaveSettings(sanitizeSettings(next));
+    });
   }
   function resetSettings() {
     settings = sanitizeSettings(null);
+    pendingWeatherSelection = null;
     saveSettings();
+    resetWeatherDisplay(activeWeather());
     applySettingsToUi();
-    state.items = []; state.updatedAt = null; state.fromCache = false;
-    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
-    els['settings-status'].textContent = 'Kembali ke wilayah bawaan.';
+    clearNewsForModeSwitch();
+    els['settings-status'].textContent =
+      'Kembali ke wilayah bawaan Daeso, Eumseong, Geumwang; berita dan cuaca mengikuti Daeso.';
     refresh(true);
   }
 
@@ -3587,7 +4039,11 @@
     /* Kembali terlihat: cuaca diperbarui bila sudah basi >2 menit,
        agar background benar-benar mengikuti kondisi sekarang. */
     if (Date.now() - weatherLastFetchAt > 120000) loadWeather(true);
+    checkLocationMoved();
   });
+  setInterval(function () {
+    if (!document.hidden) checkLocationMoved();
+  }, 5 * 60 * 1000);
   setInterval(function () {
     if (!document.hidden) loadWeather(false);
   }, WEATHER_REFRESH_MS);
@@ -3611,6 +4067,11 @@
     settings: function () { return settings; }, buildFeeds: buildFeeds,
     activeProfile: activeProfile, activeRegions: activeRegions,
     useMyLocation: useMyLocation, useManualMode: useManualMode,
+    checkLocationMoved: checkLocationMoved,
+    activeRegionSignature: activeRegionSignature,
+    activeRegionDescription: activeRegionDescription,
+    activeCountryCode: activeCountryCode, profileFor: profileFor,
+    feedUrl: feedUrl, naverUrl: naverUrl,
     reverseGeocode: reverseGeocode, alertItems: alertItems,
     openReader: openReader, closeReader: closeReader,
     openSettingsPanel: openSettingsPanel, closeSettingsPanel: closeSettingsPanel,

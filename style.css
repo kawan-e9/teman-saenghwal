@@ -176,6 +176,8 @@ h1{margin:6px 0 2px;font-size:30px;line-height:1.08;font-weight:800;letter-spaci
 }
 .action-btn svg{width:20px;height:20px;color:var(--accent)}
 .location-status{margin:8px 2px 0;color:var(--dim);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.active-region-status{display:block;margin:8px 0 0;padding:8px 11px;border-radius:999px;background:rgba(53,208,186,.14);border:1px solid rgba(53,208,186,.32);color:#d9fff8;font-size:12.5px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.filter-note{margin:6px 4px 0;color:var(--dim);font-size:12px;line-height:1.45}
 
 /* ---------- Zona peringatan darurat ---------- */
 .alert-zone{background:linear-gradient(150deg,rgba(255,122,107,.20),rgba(255,122,107,.07));border-color:rgba(255,122,107,.35)}
@@ -213,16 +215,16 @@ h1{margin:6px 0 2px;font-size:30px;line-height:1.08;font-weight:800;letter-spaci
   border:1px solid rgba(255,255,255,.13);
 }
 .tabs{
-  display:grid;grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr;gap:4px;
-  padding:3px;border-radius:999px;background:rgba(255,255,255,.08);
+  display:grid;grid-template-columns:.72fr .92fr 1.08fr 1.12fr;gap:2px;
+  padding:2px;border-radius:999px;background:rgba(255,255,255,.08);
 }
 .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:6px}
 @media(min-width:760px){.chips{grid-template-columns:repeat(10,minmax(0,1fr))}}
 .tab,.chip{
   min-width:0;min-height:44px;border:0;cursor:pointer;
-  display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:2px;
-  padding:5px 2px;text-align:center;line-height:1.15;
-  font-size:10.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+  display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:1px;
+  padding:5px 1px;text-align:center;line-height:1.15;
+  font-size:10px;font-weight:700;letter-spacing:-.03em;white-space:nowrap;
 }
 .tab{border-radius:999px;background:transparent;color:rgba(255,255,255,.78)}
 .tab.active{background:rgba(240,249,255,.95);color:#06222b;font-weight:800}
@@ -231,12 +233,12 @@ h1{margin:6px 0 2px;font-size:30px;line-height:1.08;font-weight:800;letter-spaci
   background:rgba(255,255,255,.07);
   border:1px solid rgba(255,255,255,.10);
 }
-.filter-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.filter-label{white-space:nowrap;overflow:visible;text-overflow:clip;min-width:0}
 .filter-count{
   flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
-  min-width:14px;height:14px;padding:0 2px;border-radius:999px;
+  min-width:13px;height:13px;padding:0 1px;border-radius:999px;
   background:rgba(255,255,255,.16);color:inherit;
-  font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;
+  font-size:8.5px;font-weight:800;font-variant-numeric:tabular-nums;
 }
 .tab.active .filter-count,.chip.active .filter-count{background:rgba(3,37,43,.16)}
 .chip.active{background:var(--accent);color:var(--accent-ink);font-weight:800;border-color:transparent}

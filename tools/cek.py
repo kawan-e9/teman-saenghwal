@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '4.0'",
+               "openReader", "APP_VERSION = '4.1'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v4.0" not in html:
-    problems.append("versi v4.0 tidak tampil di index.html")
+if "v4.1" not in html:
+    problems.append("versi v4.1 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v22" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v22")
+if "teman-saenghwal-v23" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v23")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=4.0' not in html or 'app.js?v=4.0' not in html:
-    problems.append("aset inti belum berversi ?v=4.0 di index.html")
+if 'style.css?v=4.1' not in html or 'app.js?v=4.1' not in html:
+    problems.append("aset inti belum berversi ?v=4.1 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -211,7 +211,7 @@ if "(?<=" in app:
 
 # v3.1: bug APK berita kosong + screenshot lapangan 09.36-09.38.
 # APK wajib origin https appassets + RSS native, bukan file://.
-main_java_path = ROOT / "app/src/main/java/id/teman/saenghwal/MainActivity.java"
+main_java_path = ROOT / "app/src/main/java/com/wahyurizki/temansaenghwal/MainActivity.java"
 main_java = main_java_path.read_text(encoding="utf-8") if main_java_path.is_file() else ""
 for marker in ["appassets.androidplatform.net", "shouldInterceptRequest",
                "fetchNewsNative", "isAllowedProxyUrl", "news.google.com",
@@ -224,16 +224,16 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="15"' not in manifest_xml or 'android:versionName="4.0"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 15 / versionName 4.0")
+if 'android:versionCode="17"' not in manifest_xml or 'android:versionName="4.1"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 17 / versionName 4.1")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 15" not in build_sh or "Teman-Saenghwal-v4.0.apk" not in build_sh:
-    problems.append("build-apk.sh belum 4.0/versionCode 15")
+if "--version-code 17" not in build_sh or "Teman-Saenghwal-Baru-v4.1.apk" not in build_sh:
+    problems.append("build-apk.sh belum 4.1/versionCode 17")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
         problems.append(f"penanda v3.1 hilang di app.js: {marker}")
-for marker in ["scroll-padding-inline:2px", "grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr",
+for marker in ["scroll-padding-inline:2px", "grid-template-columns:.72fr .92fr 1.08fr 1.12fr",
                "grid-template-columns:repeat(4,minmax(0,1fr))",
                "scroll-padding-bottom", "154px", "float:left;width:100%",
                ".action-row.single"]:
@@ -275,7 +275,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.0"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.1"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -412,7 +412,7 @@ for marker in ['class="filter-panel"', 'id="weather-icon"',
     if marker not in html:
         problems.append(f"penanda v3.9 hilang di index.html: {marker}")
 for marker in [".filter-panel", ".filter-label{white-space:nowrap",
-               "grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr",
+               "grid-template-columns:.72fr .92fr 1.08fr 1.12fr",
                "grid-template-columns:repeat(4,minmax(0,1fr))",
                "min-height:44px"]:
     if marker not in css:
@@ -456,3 +456,48 @@ if problems:
         print(" -", p)
     sys.exit(1)
 print("LOLOS v4.0 — Home + kembali ke atas, langit menutup lewat tepi bawah.")
+
+
+# v4.1: berita/cuaca mengikuti wilayah aktif + package aktif disatukan.
+strings_xml = (ROOT / "app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+if 'package="com.wahyurizki.temansaenghwal"' not in manifest_xml:
+    problems.append("manifest APK belum package com.wahyurizki.temansaenghwal")
+if "Teman Saenghwal Baru" not in strings_xml:
+    problems.append("label Android belum Teman Saenghwal Baru")
+if "package com.wahyurizki.temansaenghwal;" not in main_java:
+    problems.append("deklarasi package Java belum com.wahyurizki.temansaenghwal")
+for old in ["id.teman.saenghwal", "package id.teman"]:
+    if old in manifest_xml or old in build_sh or old in main_java:
+        problems.append(f"package lama masih aktif: {old}")
+if "com/wahyurizki/temansaenghwal/MainActivity.java" not in build_sh:
+    problems.append("build-apk.sh belum mengompilasi MainActivity package aktif secara eksplisit")
+if '--version-name "4.1"' not in build_sh:
+    problems.append('build-apk.sh belum --version-name "4.1"')
+for marker in ["weatherMatchesRegion", "pendingWeatherSelection", "weatherSeq",
+               "resetWeatherDisplay", "forLabel", "forKo",
+               "activeRegionSignature", "activeRegionDescription",
+               "teman-senghwal-feed-cache-v2", "bySignature",
+               "feed.signature", "newsSeq", "checkLocationMoved",
+               "maximumAge: 0", "regionsFromPlace", "staleDefaults",
+               "Berita mengikuti:", "manualCountryCode", "activeCountryCode",
+               "koreaNationalRelevant", "LOCAL_TERMS", "LANG_BY_COUNTRY"]:
+    if marker not in app:
+        problems.append(f"penanda v4.1 hilang di app.js: {marker}")
+for forbidden in ["maximumAge: 300000", "sigCountry(c.signature)",
+                  "cache per-feed\n         lama tetap boleh"]:
+    if forbidden in app:
+        problems.append(f"jalur basi v4.0 masih ada: {forbidden}")
+for element_id in ["active-region-status"]:
+    if f'id="{element_id}"' not in html:
+        problems.append(f"penanda wilayah aktif hilang: {element_id}")
+for marker in [".active-region-status", ".filter-note",
+               "grid-template-columns:.72fr .92fr 1.08fr 1.12fr",
+               "overflow:visible;text-overflow:clip"]:
+    if marker not in css and marker not in html:
+        problems.append(f"penanda UI v4.1 hilang: {marker}")
+if problems:
+    print("TIDAK LOLOS:")
+    for p in problems:
+        print(" -", p)
+    sys.exit(1)
+print("LOLOS v4.1 — wilayah aktif mengunci berita/cuaca/cache, package Baru disatukan.")

@@ -26,6 +26,46 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v4.1 — berita dan cuaca mengikuti wilayah aktif, package disatukan
+
+Vonis lapangan v4.0.1: mode manual Daeso tetapi cuaca nyangkut Ansan;
+manual diatur Ansan tetapi berita tetap Eumseong; fake GPS Jepang tetapi
+berita tetap Eumseong. Akarnya state cuaca bebas, cache per-feed lama
+dipakai lintas wilayah karena id feed sama, cache berita sama-negara
+boleh tampil, refresh lama tidak bisa disela wilayah baru, dan GPS boleh
+memakai posisi cache lima menit.
+
+- Cuaca manual terikat eksplisit ke wilayah pertama (`forLabel`/`forKo`);
+  state lama tanpa penanda yang tidak cocok (Daeso vs 안산시) dibuang.
+  Pencarian tempat hanya pending sampai Simpan, lalu mengisi wilayah
+  manual, induk, negara, dan koordinat cuaca sebagai satu kesatuan.
+  Mengganti wilayah pertama menjadi Ansan sambil induk/tetangga masih
+  bawaan Eumseong/Geumwang memicu pencarian induk sebenarnya.
+- Cache berita dan cache per-feed dikunci tanda tangan wilayah persis
+  (`manual|KR|ko-KR|안산시|경기도|대한민국`,
+  `lokasi|JP|ja-JP|千代田区|東京都|日本|35.68,139.69`). Cache Eumseong
+  tidak tampil sebagai Ansan/Jepang. Feed membawa konteks wilayah,
+  profil, dan edisi saat dibangun; hasil fetch generasi lama dibuang
+  dan tidak menimpa tampilan/cache wilayah baru.
+- GPS selalu posisi segar (`maximumAge: 0`); saat aplikasi kembali
+  terlihat atau tiap lima menit, perpindahan lebih dari 10 km dicek dan
+  berita diambil ulang bila wilayah berubah.
+- Universal mengikuti negara aktif: profil negara/bahasa dari GPS atau
+  wilayah manual menentukan edisi dan bahasa feed lokal; hasil
+  diterjemahkan Papago/rantai cadangan ke Bahasa Indonesia, sedangkan
+  Indonesia tidak diterjemahkan. Visa E-9/PMI hanya tampil di Korea
+  atau mode manual Korea, tidak dipaksa di Jepang/negara lain.
+- UI menampilkan jujur "Berita mengikuti: Manual/GPS ..." beserta nama
+  lokal dan edisi. Label Geumwang utuh satu baris; angka pil adalah
+  total tiap dimensi, status menunjukkan hasil saringan tampil.
+- Package aktif disatukan ke proyek utama:
+  `com.wahyurizki.temansaenghwal`, label Teman Saenghwal Baru,
+  versionName 4.1, versionCode 17, hasil
+  `Teman-Saenghwal-Baru-v4.1.apk`, keystore sama.
+
+Versi 4.1, cache service worker `teman-saenghwal-v23`, aset `?v=4.1`,
+APK versionCode 17 (build-apk.sh diperbarui, APK dibangun agen utama).
+
 ## v4.0 — tombol Home + kembali ke atas, strip putih overscroll dibuang
 
 Vonis lapangan video v3.9: sesudah menggulir daftar ringkas jauh
@@ -386,7 +426,7 @@ yang sudah tersimpan tidak hilang.
   tetap disimpan lokal sebagai cadangan dan sumber ikon launcher APK.
   Aset service worker hanya memuat berkas yang ada di repo — satu aset
   404 membuat `cache.addAll` gagal total dan PWA tidak bisa diinstal.
-- `app/` + `build-apk.sh`: APK WebView (`id.teman.saenghwal`) seperti
+- `app/` + `build-apk.sh`: APK WebView (`com.wahyurizki.temansaenghwal`, label Teman Saenghwal Baru) seperti
   aplikasi Wahyu lain, fullscreen native, izin lokasi untuk
   "Ikuti lokasiku", bridge clipboard/tautan eksternal/file. Keystore
   `teman-saenghwal-release.keystore` (alias `temansaenghwal`, kata sandi

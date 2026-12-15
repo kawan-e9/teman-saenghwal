@@ -25,17 +25,17 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .hero,.alert-zone,.card,.settings,.sources{background:rgba(10,32,48,.62);border:1px solid rgba(255,255,255,.14);border-radius:24px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
 .mode-segment{display:flex;gap:4px;background:rgba(255,255,255,.10);border-radius:999px;padding:4px}
 .filter-panel{background:rgba(4,20,31,.44);border:1px solid rgba(255,255,255,.13);border-radius:22px;padding:7px;margin:8px 0 6px}
-.tabs{display:grid;grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr;gap:4px;background:rgba(255,255,255,.08);border-radius:999px;padding:3px}
+.tabs{display:grid;grid-template-columns:.72fr .92fr 1.08fr 1.12fr;gap:2px;background:rgba(255,255,255,.08);border-radius:999px;padding:2px}
 .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:6px}
-.filter-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:14px;height:14px;padding:0 2px;border-radius:999px;background:rgba(255,255,255,.16);font-size:9px;font-weight:800}
+.filter-label{white-space:nowrap;overflow:visible;text-overflow:clip;min-width:0}
+.filter-count{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:13px;height:13px;padding:0 1px;border-radius:999px;background:rgba(255,255,255,.16);font-size:8.5px;font-weight:800}
 .mode-segment button{flex:1 0 auto;min-height:48px;border:0;border-radius:999px;background:none;color:#fff;font:inherit;cursor:pointer;padding:10px 14px}
-.tab{min-width:0;min-height:44px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.78);font:inherit;font-size:10.5px;font-weight:700;letter-spacing:-.01em;cursor:pointer;padding:5px 2px;display:inline-flex;align-items:center;justify-content:center;gap:2px}
+.tab{min-width:0;min-height:44px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.78);font:inherit;font-size:10px;font-weight:700;letter-spacing:-.03em;cursor:pointer;padding:5px 1px;display:inline-flex;align-items:center;justify-content:center;gap:1px;white-space:nowrap}
 .mode-segment button.active{background:#35d0ba;color:#03252b;font-weight:600}
 .tab.active{background:rgba(240,249,255,.95);color:#06222b;font-weight:800}
 .action-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 0 2px}.action-row.single{grid-template-columns:1fr}
 .action-btn{flex:0 0 auto;min-height:48px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.10);color:#fff;font:inherit;cursor:pointer;padding:10px 16px;display:inline-flex;align-items:center;gap:8px}
-.chip{min-width:0;min-height:44px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.82);font:inherit;font-size:10.5px;font-weight:700;letter-spacing:-.01em;cursor:pointer;padding:5px 2px;display:inline-flex;align-items:center;justify-content:center;gap:2px}
+.chip{min-width:0;min-height:44px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.82);font:inherit;font-size:10px;font-weight:700;letter-spacing:-.03em;cursor:pointer;padding:5px 1px;display:inline-flex;align-items:center;justify-content:center;gap:1px;white-space:nowrap}
 .chip.active{background:#35d0ba;color:#03252b;font-weight:600}
 .list{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;padding:6px 2px 10px;max-width:100%}
 .compact-list{display:grid;gap:8px}.compact-row{min-height:56px;border:0;border-radius:18px;background:rgba(255,255,255,.09);color:#fff;font:inherit;text-align:left;padding:10px 12px;display:flex;gap:10px;cursor:pointer}.compact-num{color:#35d0ba;font-weight:800}.compact-main{display:grid;gap:2px;min-width:0}.compact-title{font-weight:700}.compact-meta{color:rgba(255,255,255,.65);font-size:12px}
@@ -51,8 +51,10 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .reader{position:fixed;left:0;right:0;bottom:0;max-height:92dvh;overflow-y:auto;overflow-x:clip;background:#0a2436;border-radius:28px 28px 0 0;padding:14px 20px 36px;z-index:21;overflow-wrap:anywhere}
 .reader-backdrop{position:fixed;inset:0;background:rgba(2,10,18,.66);z-index:20}
 .app-version{color:rgba(255,255,255,.55);font-size:12px;margin:12px 0 0}
+.active-region-status{display:block;margin:8px 0 0;padding:8px 11px;border-radius:999px;background:rgba(53,208,186,.14);border:1px solid rgba(53,208,186,.32);color:#d9fff8;font-size:12.5px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.filter-note{margin:6px 4px 0;color:rgba(255,255,255,.62);font-size:12px;line-height:1.45}
 </style>
-<link rel="stylesheet" href="./style.css?v=4.0">
+<link rel="stylesheet" href="./style.css?v=4.1">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -69,11 +71,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
     <p class="place-title" id="place-title">Hari ini di sekitarmu</p>
     <p class="meaning" lang="ko">생활 · kehidupan sehari-hari</p>
     <p class="sub" id="hero-sub">Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.</p>
+    <p class="active-region-status" id="active-region-status" role="status">Berita mengikuti: memuat wilayah…</p>
     <div class="hero-meta">
       <span class="meta-pill" id="clock">--:--</span>
       <span class="meta-pill" id="today"></span>
       <span id="net-badge" class="badge meta-pill">Memuat…</span>
-      <span class="meta-pill version-pill" id="version-pill">v4.0</span>
+      <span class="meta-pill version-pill" id="version-pill">v4.1</span>
     </div>
     <section class="weather" aria-label="Cuaca hari ini">
       <div class="weather-text">
@@ -131,6 +134,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
   </nav>
   </section>
 
+  <p class="filter-note">Angka pada pil adalah total berita wilayah/kategori itu; status di bawah menunjukkan hasil saringan yang tampil.</p>
   <p id="status" class="status" role="status">Mengambil berita terbaru…</p>
   <p id="diag-status" class="diag-status" role="status" hidden></p>
   <div class="shelf-head">
@@ -176,12 +180,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
       </fieldset>
     </div>
     <fieldset class="weather-settings">
-      <legend>Cuaca wilayah pertama</legend>
+      <legend>Wilayah manual &amp; cuaca wilayah pertama</legend>
       <p id="weather-current" class="settings-note"></p>
-      <label>Cari nama tempat<input id="weather-search" type="search" placeholder="mis. 대소읍, 수원시, atau Daeso" autocomplete="off"></label>
+      <label>Cari nama tempat<input id="weather-search" type="search" placeholder="mis. Ansan, 안산시, 수원시, atau Daeso" autocomplete="off"></label>
       <button id="weather-search-btn" class="btn" type="button">Cari tempat</button>
       <div id="weather-results" class="weather-results"></div>
-      <p class="settings-note">Bila pencarian gagal, isi koordinat manual:</p>
+      <p class="settings-note">Memilih hasil pencarian mengisi wilayah manual dan koordinat cuacanya. Tekan Simpan agar berita, tab, dan cuaca mengikuti tempat itu. Bila pencarian gagal, isi koordinat manual:</p>
       <div class="coord-grid">
         <label>Latitude<input id="weather-lat" type="text" inputmode="decimal" autocomplete="off"></label>
         <label>Longitude<input id="weather-lon" type="text" inputmode="decimal" autocomplete="off"></label>
@@ -197,12 +201,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
   <details class="sources">
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
-    <p>Berita diambil dari <strong>Google News RSS dan Naver News</strong> sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Berita Naver ditambahkan untuk wilayah aktif, keselamatan, dan cuaca (profil Korea) serta kategori nasional Korea; kategori Cuaca &amp; peringatan punya feed khusus wilayah induk dan wilayah luas, dan batas 100 kartu mencadangkan tempat per kategori agar berita PMI/cuaca yang lebih jarang tidak terpotong berita lokal hari ini; hasil Google dan Naver digabung, judul yang mirip didedupe, dan tiap kartu ditandai sumbernya Google atau Naver. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, berita Google dan Naver diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis yang diuji hidup: RSS Google lewat corsproxy.link/corsproxy.net (rss2json cadangan), Naver lewat cors.tools/proxy.cors.dev, diadu berjenjang dan hasil parsial langsung tampil — proksi itu tetap bisa kena batas, dan feed yang gagal memakai hasil terakhirnya dari cache HP, jadi daftar tidak kosong total selama ada satu feed yang berhasil. Cuaca dan pencarian tempat dari Open-Meteo: kondisi saat ini (kode cuaca, tutupan awan, hujan/salju, angin dan hembusannya, matahari terbit/terbenam) diambil ulang tiap sekitar 10 menit, saat aplikasi kembali terlihat, saat lokasi/wilayah berubah, dan saat muat ulang manual; jam pembaruannya tampil di kartu cuaca, dan background langit beranimasi mengikuti kondisi aktual itu (awan bergerak, hujan miring searah angin, salju melayang, kabut berlapis, kilat badai samar, matahari/bulan mengikuti jam). Cache cuaca lama hanya cadangan berlabel waktu, tidak menyamar live. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
+    <p>Berita diambil dari <strong>Google News RSS dan Naver News</strong> sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia tanpa diterjemahkan, negara lain memakai edisi dan bahasa setempat sejauh dikenal lalu diterjemahkan ke Bahasa Indonesia. Berita Naver ditambahkan untuk wilayah aktif, keselamatan, dan cuaca (profil Korea) serta kategori nasional Korea; kategori Cuaca &amp; peringatan punya feed khusus wilayah induk dan wilayah luas, dan batas 100 kartu mencadangkan tempat per kategori agar berita PMI/cuaca yang lebih jarang tidak terpotong berita lokal hari ini; hasil Google dan Naver digabung, judul yang mirip didedupe, dan tiap kartu ditandai sumbernya Google atau Naver. Dua kategori nasional Korea hanya tampil saat wilayah aktif Korea atau mode manual Korea, tidak dipaksa saat di Jepang/negara lain: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, berita Google dan Naver diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis yang diuji hidup: RSS Google lewat corsproxy.link/corsproxy.net (rss2json cadangan), Naver lewat cors.tools/proxy.cors.dev, diadu berjenjang dan hasil parsial langsung tampil — proksi itu tetap bisa kena batas, dan feed yang gagal memakai hasil terakhirnya dari cache HP, jadi daftar tidak kosong total selama ada satu feed yang berhasil. Cuaca dan pencarian tempat dari Open-Meteo: kondisi saat ini (kode cuaca, tutupan awan, hujan/salju, angin dan hembusannya, matahari terbit/terbenam) diambil ulang tiap sekitar 10 menit, saat aplikasi kembali terlihat, saat lokasi/wilayah berubah, dan saat muat ulang manual; jam pembaruannya tampil di kartu cuaca, dan background langit beranimasi mengikuti kondisi aktual itu (awan bergerak, hujan miring searah angin, salju melayang, kabut berlapis, kilat badai samar, matahari/bulan mengikuti jam). Cache cuaca lama hanya cadangan berlabel waktu, tidak menyamar live. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
     <p>Judul dan isi diterjemahkan mesin tanpa kunci dengan <strong>Papago (Naver) sebagai utama</strong>, lalu MyMemory (kuota anonim terbatas per hari), dan Google Translate hanya cadangan terakhir. Di APK, Papago diambil native oleh aplikasi; di web, Papago tidak mengizinkan panggilan langsung dari browser (tidak ada izin CORS), jadi panggilan yang sama dilewatkan proksi corsproxy.link yang terbukti mengizinkannya — web pun memakai Papago beneran. Tombol <strong>Terjemahkan isi lengkap (Papago)</strong> di lembar baca mengambil isi artikel dan menerjemahkannya per paragraf di dalam aplikasi, bukan judul saja. Kamus istilah resmi tetap memperbaiki nama lembaga yang sering keliru diterjemahkan mesin. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel terperinci yang diambil dari halaman media aslinya (di APK native, di web lewat proksi yang terbukti; tautan Google News dicarikan judul yang sama di Naver agar dapat tautan media langsung) dan diterjemahkan Papago per paragraf agar tidak terpotong pendek; bila isi artikel tetap tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami.</p>
-    <p>Teman Saenghwal v4.0 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v4.1 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v4.0</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v4.1</p>
 </div>
 
 <nav class="dock" aria-label="Navigasi cepat">
@@ -269,6 +273,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=4.0"></script>
+<script src="./app.js?v=4.1"></script>
 </body>
 </html>
