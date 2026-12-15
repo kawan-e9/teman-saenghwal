@@ -35,8 +35,8 @@ echo "== aapt2 link =="
   --java "$BUILD/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 11 \
-  --version-name "3.6" \
+  --version-code 12 \
+  --version-name "3.7" \
   --auto-add-overlay
 
 echo "== javac =="
@@ -81,7 +81,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Teman Saenghwal, O=Wahyu Rizki, C=ID"
 fi
 
-FINAL="$OUT_DIR/Teman-Saenghwal-v3.6.apk"
+FINAL="$OUT_DIR/Teman-Saenghwal-v3.7.apk"
 echo "== apksigner sign =="
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \

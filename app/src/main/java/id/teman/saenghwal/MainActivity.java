@@ -42,7 +42,10 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
@@ -79,6 +82,18 @@ import java.util.zip.GZIPInputStream;
  * v3.5: endpoint /article mengambil halaman artikel native agar
  * isi terperinci benar-benar terambil di APK (sebelumnya lembar
  * baca hanya judul karena proksi publik/r.jina.ai rapuh).
+ * v3.7: vonis lapangan artikel 음성타임즈 via Google News tetap
+ * "isi belum bisa diambil". Akarnya berlapis: judul persis tidak
+ * terindeks Naver, media lokal itu hanya HTTP (ditolak daftar
+ * putih lama), UA mobile dialihkan lewat JavaScript ke m.*,
+ * charset-nya EUC-KR (dulu dikirim mentah berlabel UTF-8), dan
+ * server media lokal sering memutus unduhan di tengah. Sekarang
+ * /article mengizinkan HTTP host publik, memakai UA desktop,
+ * mengikuti pengalihan HTTP lintas skema + JS/meta, mendekode
+ * charset halaman ke UTF-8, dan menoleransi badan parsial.
+ * Endpoint /googleurl membuka tautan pengalih Google News
+ * (batchexecute Fbv4je dengan token data-n-a-* dari halamannya)
+ * menjadi URL media asli.
  * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
@@ -126,7 +141,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.6");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.7");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
@@ -142,6 +157,12 @@ public class MainActivity extends Activity {
                     }
                     if ("/article".equals(path)) {
                         return fetchArticleNative(uri.getQueryParameter("url"));
+                    }
+                    if ("/googleurl".equals(path)) {
+                        return fetchGoogleUrlNative(
+                                uri.getQueryParameter("id"),
+                                uri.getQueryParameter("ts"),
+                                uri.getQueryParameter("sg"));
                     }
                     if ("/papago".equals(path)) {
                         return fetchPapagoNative(
@@ -302,15 +323,18 @@ public class MainActivity extends Activity {
 
     /**
      * Daftar putih artikel native: halaman berita dari tautan feed.
-     * Hanya https ke host publik; localhost, IP privat literal,
-     * kredensial di URL, dan host aplikasi sendiri ditolak. Ini bukan
-     * proksi umum untuk sembarang skema/host internal.
+     * HTTP dan HTTPS ke host publik (banyak media lokal Korea hanya
+     * HTTP, mis. estimes.co.kr; menolaknya membuat isi tidak pernah
+     * terambil); localhost, IP privat literal, kredensial di URL,
+     * dan host aplikasi sendiri ditolak. Ini bukan proksi umum
+     * untuk sembarang skema/host internal.
      */
     static boolean isAllowedArticleUrl(String raw) {
         if (raw == null) return false;
         try {
             URL u = new URL(raw);
-            if (!"https".equals(u.getProtocol())) return false;
+            if (!"https".equals(u.getProtocol())
+                    && !"http".equals(u.getProtocol())) return false;
             if (u.getUserInfo() != null) return false;
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase();
             if (host.isEmpty() || ASSET_HOST.equals(host)
@@ -335,47 +359,198 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Ambil halaman artikel secara native (v3.5): tautan media dari
-     * feed Naver/Google dibuka langsung HttpURLConnection mengikuti
-     * pengalihan, badan HTML dibaca tuntas, JS mengekstrak paragraf
-     * isi dan menerjemahkannya Papago per paragraf. Sebelumnya isi
-     * artikel di APK lewat proksi publik/r.jina.ai yang rapuh,
-     * sehingga lembar baca hanya berisi judul.
+     * Ambil halaman artikel secara native (v3.5, diperkuat v3.7):
+     * tautan media dari feed Naver/Google dibuka langsung
+     * HttpURLConnection. Pengalihan diikuti manual sampai 5 lompatan
+     * (termasuk HTTP->HTTPS yang tidak diikuti HttpURLConnection dan
+     * pengalihan JavaScript/meta-refresh media lokal, mis. www
+     * estimes.co.kr menjawab skrip location.href ke m.estimes.co.kr
+     * untuk UA mobile). UA desktop dipakai agar halaman penuh yang
+     * dijawab, bukan skrip pengalih. Badan halaman didekode menurut
+     * charset aslinya (media lokal Korea banyak EUC-KR) lalu dikirim
+     * ke JS sebagai UTF-8; badan parsial akibat server memutus
+     * unduhan di tengah tetap dipakai. JS mengekstrak paragraf isi
+     * dan menerjemahkannya Papago per paragraf.
      */
     private WebResourceResponse fetchArticleNative(String rawUrl) {
-        if (!isAllowedArticleUrl(rawUrl)) {
-            return textResponse(502, "URL artikel tidak diizinkan");
+        String current = rawUrl;
+        for (int hop = 0; hop <= 5; hop++) {
+            if (!isAllowedArticleUrl(current)) {
+                return textResponse(502, "URL artikel tidak diizinkan: " + current);
+            }
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(current).openConnection();
+                conn.setConnectTimeout(7000);
+                conn.setReadTimeout(12000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                + "Chrome/120.0 Safari/537.36");
+                conn.setRequestProperty("Accept",
+                        "text/html,application/xhtml+xml,*/*");
+                conn.setRequestProperty("Accept-Language", "ko-KR,ko;q=0.9,id;q=0.8");
+                conn.setRequestProperty("Accept-Encoding", "gzip");
+                int code = conn.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.isEmpty()) {
+                        return textResponse(502, "Artikel mengalihkan tanpa tujuan");
+                    }
+                    current = new URL(new URL(current), loc).toString();
+                    continue;
+                }
+                if (code < 200 || code >= 300) {
+                    return textResponse(502, "Artikel menjawab HTTP " + code
+                            + " di " + current);
+                }
+                byte[] body = readBody(conn);
+                if (body.length == 0) return textResponse(502, "Artikel kosong");
+                String html = decodeHtmlBytes(body, conn.getContentType());
+                String jsRedirect = jsRedirectTarget(html);
+                if (jsRedirect != null && hop < 5) {
+                    current = new URL(new URL(current), jsRedirect).toString();
+                    continue;
+                }
+                byte[] utf8 = html.getBytes(StandardCharsets.UTF_8);
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Cache-Control", "no-store");
+                headers.put("Content-Length", String.valueOf(utf8.length));
+                headers.put("X-Final-Url", current);
+                return new WebResourceResponse("text/html", "UTF-8",
+                        200, "OK", headers, new ByteArrayInputStream(utf8));
+            } catch (Exception e) {
+                return textResponse(502, "Gagal mengambil artikel: "
+                        + e.getClass().getSimpleName() + " " + e.getMessage()
+                        + " di " + current);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return textResponse(502, "Artikel mengalihkan terlalu banyak");
+    }
+
+    /** Tujuan pengalihan JavaScript/meta-refresh pada halaman kecil. */
+    static String jsRedirectTarget(String html) {
+        if (html == null || html.length() > 20000) return null;
+        Matcher m = Pattern.compile(
+                "(?:location\\.href|location\\.replace|window\\.location)"
+                        + "\\s*(?:=|\\()\\s*['\"]([^'\"]+)['\"]")
+                .matcher(html);
+        if (m.find()) return m.group(1);
+        m = Pattern.compile(
+                "(?i)<meta[^>]+http-equiv\\s*=\\s*['\"]?refresh['\"]?[^>]+"
+                        + "content\\s*=\\s*['\"][^'\"]*url=([^'\"]+)['\"]")
+                .matcher(html);
+        if (m.find()) return m.group(1).trim();
+        return null;
+    }
+
+    /** Dekode badan HTML menurut charset Content-Type/meta ke teks. */
+    static String decodeHtmlBytes(byte[] body, String contentType) {
+        String charset = null;
+        if (contentType != null) {
+            Matcher m = Pattern.compile("(?i)charset=([\\w.-]+)")
+                    .matcher(contentType);
+            if (m.find()) charset = m.group(1);
+        }
+        if (charset == null) {
+            String head = new String(body, 0, Math.min(body.length, 4096),
+                    StandardCharsets.ISO_8859_1);
+            Matcher m = Pattern.compile("(?i)charset\\s*=\\s*['\"]?([\\w.-]+)")
+                    .matcher(head);
+            if (m.find()) charset = m.group(1);
+        }
+        if (charset != null) {
+            String cs = charset.toLowerCase();
+            if (cs.equals("euc-kr") || cs.equals("ks_c_5601-1987")
+                    || cs.equals("ksc5601") || cs.equals("5601")) {
+                charset = "EUC-KR";
+            } else if (cs.equals("windows-949") || cs.equals("uhc")) {
+                charset = "MS949";
+            } else if (cs.equals("shift_jis") || cs.equals("shift-jis")
+                    || cs.equals("sjis") || cs.equals("x-sjis")) {
+                charset = "Shift_JIS";
+            }
+            try {
+                return new String(body, Charset.forName(charset));
+            } catch (Exception e) {
+                /* charset tidak dikenal: lanjut UTF-8 di bawah */
+            }
+        }
+        return new String(body, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Buka tautan pengalih Google News menjadi URL media asli (v3.7).
+     * Halaman pengalih memuat token data-n-a-id/ts/sg; POST
+     * batchexecute rpcids=Fbv4je (garturlreq) menjawab URL aslinya.
+     * Judul yang tidak terindeks Naver (mis. 음성타임즈) hanya bisa
+     * dibuka lewat jalur ini atau pencarian situs medianya.
+     */
+    private WebResourceResponse fetchGoogleUrlNative(
+            String id, String ts, String sg) {
+        if (id == null || ts == null || sg == null
+                || !id.matches("[A-Za-z0-9_-]{20,300}")
+                || !ts.matches("\\d{9,12}")
+                || !sg.matches("[A-Za-z0-9_-]{10,100}")) {
+            return textResponse(502, "Token Google News tidak sah");
         }
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(rawUrl).openConnection();
-            conn.setConnectTimeout(7000);
-            conn.setReadTimeout(12000);
-            conn.setInstanceFollowRedirects(true);
+            String inner = "[\"garturlreq\",[[\"X\",\"X\",[\"X\",\"X\"],null,null,"
+                    + "1,1,\"US:en\",null,1,null,null,null,null,null,0,1],"
+                    + "\"X\",\"X\",1,[1,1,1],1,1,null,0,0,null,0],\""
+                    + id + "\"," + ts + ",\"" + sg + "\"]";
+            String payload = "[[[\"Fbv4je\","
+                    + jsonQuote(inner) + ",null,\"generic\"]]]";
+            byte[] form = ("f.req=" + java.net.URLEncoder.encode(payload, "UTF-8"))
+                    .getBytes(StandardCharsets.UTF_8);
+            conn = (HttpURLConnection) new URL(
+                    "https://news.google.com/_/DotsSplashUi/data/batchexecute"
+                            + "?rpcids=Fbv4je").openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(10000);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
             conn.setRequestProperty("User-Agent",
                     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
                             + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
-            conn.setRequestProperty("Accept",
-                    "text/html,application/xhtml+xml,*/*");
-            conn.setRequestProperty("Accept-Language", "ko-KR,ko;q=0.9,id;q=0.8");
-            conn.setRequestProperty("Accept-Encoding", "gzip");
+            conn.setRequestProperty("Referer", "https://news.google.com/");
+            conn.setRequestProperty("Content-Type",
+                    "application/x-www-form-urlencoded;charset=UTF-8");
+            conn.setFixedLengthStreamingMode(form.length);
+            OutputStream out = conn.getOutputStream();
+            out.write(form);
+            out.close();
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
-                return textResponse(502, "Artikel menjawab HTTP " + code);
+                return textResponse(502, "Dekode Google menjawab HTTP " + code);
             }
-            byte[] body = readBody(conn);
-            if (body.length == 0) return textResponse(502, "Artikel kosong");
+            byte[] respBody = readBody(conn);
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
-            headers.put("Content-Length", String.valueOf(body.length));
-            return new WebResourceResponse("text/html", "UTF-8",
-                    200, "OK", headers, new ByteArrayInputStream(body));
+            headers.put("Content-Length", String.valueOf(respBody.length));
+            return new WebResourceResponse("text/plain", "UTF-8",
+                    200, "OK", headers, new ByteArrayInputStream(respBody));
         } catch (Exception e) {
-            return textResponse(502, "Gagal mengambil artikel: "
+            return textResponse(502, "Gagal membuka tautan Google: "
                     + e.getClass().getSimpleName() + " " + e.getMessage());
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    private static String jsonQuote(String value) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '"' || c == '\\') sb.append('\\').append(c);
+            else if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        return sb.append('"').toString();
     }
 
     /** Bahasa Papago yang diizinkan lewat endpoint /papago. */
@@ -408,12 +583,22 @@ public class MainActivity extends Activity {
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[16384];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-            if (out.size() > 3 * 1024 * 1024) throw new IOException("respons terlalu besar");
+        try {
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 3 * 1024 * 1024) {
+                    throw new IOException("respons terlalu besar");
+                }
+            }
+        } catch (IOException e) {
+            /* Server media lokal Korea sering memutus unduhan di
+               tengah (Content-Length tidak terpenuhi) padahal isi
+               artikel sudah terbaca di awal badan. Badan parsial
+               tetap dipakai; kosong total baru dianggap gagal. */
+            if (out.size() == 0) throw e;
         }
-        in.close();
+        try { in.close(); } catch (IOException ignored) {}
         return out.toByteArray();
     }
 

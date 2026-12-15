@@ -26,6 +26,42 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.7 — isi artikel tautan Google News benar-benar terambil
+
+Vonis lapangan APK v3.6: lembar baca artikel 음성타임즈 via Google
+News judulnya terjemahan Papago, tetapi "Isi lengkap belum bisa
+diambil otomatis" dan tombol Terjemahkan isi lengkap tidak
+menghasilkan isi. Akar masalahnya berlapis, terbukti dari artikel
+aslinya: judul persis tidak terindeks Naver News, media itu hanya
+HTTP (daftar putih artikel native lama hanya mengizinkan HTTPS),
+UA mobile dialihkan lewat JavaScript ke m.estimes.co.kr, charset
+halamannya EUC-KR (dulu dikirim mentah berlabel UTF-8), dan server
+media lokal Korea sering memutus unduhan di tengah.
+
+- **Dekode tautan Google:** halaman pengalih memuat token
+  data-n-a-id/ts/sg; POST batchexecute Fbv4je menjawab URL media
+  asli (terbukti mengembalikan estimes.co.kr articleView persis).
+  Di APK POST itu native lewat `/googleurl`, di web lewat
+  corsproxy.link.
+- **Cadangan berurutan:** pencarian Naver dengan variasi kueri
+  (tanpa tanda baca, kata kunci inti, sumber + kata kunci, cocok
+  tumpang-tindih kata), pencarian situs media dikenal
+  (음성타임즈), halaman Google itu sendiri, lalu pembaca teks.
+  Tombol isi lengkap mencoba semua jalur otomatis; bila semua
+  gagal, alasan per jalur ditampilkan jujur di lembar baca dan
+  tombolnya menjadi "Coba lagi".
+- **Native diperkuat:** HTTP host publik diizinkan, UA desktop,
+  pengalihan HTTP lintas skema dan JavaScript/meta diikuti,
+  charset halaman (EUC-KR/MS949/Shift_JIS) didekode ke UTF-8,
+  badan parsial akibat unduhan terputus tetap dipakai. Di web
+  halaman didekode menurut charset aslinya juga (TextDecoder).
+- **Ekstraktor:** selektor wadah CMS ditambah, ambang paragraf
+  diturunkan untuk artikel pendek sebelum menyerah.
+
+Versi 3.7, cache service worker `teman-saenghwal-v19`, aset
+`?v=3.7`, APK versionCode 12 (build-apk.sh diperbarui, APK
+dibangun agen utama).
+
 ## v3.6 — fitur ringkasan AI opsional dibuang
 
 Atas permintaan Wahyu sesudah mencoba v3.5 (sudah bagus, fitur itu
