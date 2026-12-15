@@ -26,6 +26,17 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.6 — fitur ringkasan AI opsional dibuang
+
+Atas permintaan Wahyu sesudah mencoba v3.5 (sudah bagus, fitur itu
+tidak perlu lagi, cukup pakai yang saat ini):
+bagian ringkasan AI di lembar baca, tombolnya, kolom API key di
+pengaturan, dan logika pemanggilannya dibuang seluruhnya tanpa yatim.
+Papago tetap satu-satunya penerjemah isi artikel.
+
+Versi 3.6, cache service worker `teman-saenghwal-v18`, aset `?v=3.6`,
+APK versionCode 11 (build-apk.sh diperbarui, APK dibangun agen utama).
+
 ## v3.5 — web tidak error + isi artikel terperinci + Gemini opsional
 
 Vonis lapangan: APK v3.4 beritanya banyak, versi web malah error, dan

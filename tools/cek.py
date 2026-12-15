@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '3.5'",
+               "openReader", "APP_VERSION = '3.6'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.5" not in html:
-    problems.append("versi v3.5 tidak tampil di index.html")
+if "v3.6" not in html:
+    problems.append("versi v3.6 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v17" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v17")
+if "teman-saenghwal-v18" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v18")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.5' not in html or 'app.js?v=3.5' not in html:
-    problems.append("aset inti belum berversi ?v=3.5 di index.html")
+if 'style.css?v=3.6' not in html or 'app.js?v=3.6' not in html:
+    problems.append("aset inti belum berversi ?v=3.6 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -224,11 +224,11 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="10"' not in manifest_xml or 'android:versionName="3.5"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 10 / versionName 3.5")
+if 'android:versionCode="11"' not in manifest_xml or 'android:versionName="3.6"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 11 / versionName 3.6")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 10" not in build_sh or "Teman-Saenghwal-v3.5.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.5/versionCode 10")
+if "--version-code 11" not in build_sh or "Teman-Saenghwal-v3.6.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.6/versionCode 11")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
@@ -274,7 +274,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.5"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.6"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -312,7 +312,9 @@ if problems:
     for p in problems:
         print(" -", p)
     sys.exit(1)
-# v3.5: web tidak error + isi artikel terperinci + Gemini opsional.
+# v3.5: web tidak error + isi artikel terperinci.
+# v3.6: fitur ringkasan AI opsional dibuang atas permintaan Wahyu;
+# Papago satu-satunya penerjemah isi, sisa fiturnya dilarang.
 # Jalur web dari uji langsung 15 Des 2026: RSS corsproxy.link/.net,
 # Naver cors.tools/proxy.cors.dev, Papago POST lewat corsproxy.link.
 # AllOrigins/Codetabs/LibreTranslate mati saat diuji, wajib dibuang.
@@ -320,9 +322,7 @@ for marker in ["corsproxy.net", "cors.tools/proxy", "proxy.cors.dev",
                "raceAttempts", "providerCooldownUntil",
                "ARTICLE_SELECTORS", "blockParagraphs", "news_txt",
                "findNaverArticleByTitle", "fetchArticleHtml",
-               "/article?url=", "Terjemahkan isi lengkap",
-               "geminiSummary", "generativelanguage.googleapis.com",
-               "x-goog-api-key", "teman-senghwal-gemini-key-v1"]:
+               "/article?url=", "Terjemahkan isi lengkap"]:
     if marker not in app:
         problems.append(f"penanda v3.5 hilang di app.js: {marker}")
 for dead in ["api.allorigins.win", "api.codetabs.com", "libretranslate",
@@ -332,14 +332,17 @@ for dead in ["api.allorigins.win", "api.codetabs.com", "libretranslate",
 for marker in ["fetchArticleNative", "isAllowedArticleUrl", "/article"]:
     if marker not in main_java:
         problems.append(f"penanda artikel native v3.5 hilang di MainActivity: {marker}")
-for element_id in ["reader-papago", "reader-gemini", "reader-gemini-output",
-                   "gemini-key"]:
+for element_id in ["reader-papago"]:
     if f'id="{element_id}"' not in html:
         problems.append(f"elemen v3.5 hilang di index.html: {element_id}")
 if "Terjemahkan isi lengkap (Papago)" not in html:
     problems.append("tombol Papago isi lengkap tidak ada di index.html")
-if "API key milikmu sendiri" not in html:
-    problems.append("penjelasan Gemini butuh key sendiri tidak ada di index.html")
+# Sisa fitur yang dibuang v3.6 tidak boleh ada di berkas runtime.
+for forbidden in ["gemini", "reader-gemini", "gemini-key",
+                  "generativelanguage.googleapis.com", "x-goog-api-key",
+                  "Ringkasan Gemini"]:
+    if forbidden in html.lower() or forbidden in app.lower() or forbidden in css.lower():
+        problems.append(f"sisa fitur ringkasan AI masih ada: {forbidden}")
 if problems:
     print("TIDAK LOLOS:")
     for p in problems:

@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.5 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.6 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.5';
+  var APP_VERSION = '3.6';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -375,9 +375,7 @@
    'reader-meta', 'reader-inti', 'reader-article', 'reader-article-status',
    'reader-article-heading',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
-   'reader-desc-status', 'reader-source', 'reader-papago', 'reader-papago-web',
-   'reader-gemini', 'reader-gemini-wrap', 'reader-gemini-output', 'reader-gemini-status',
-   'gemini-key', 'app-version',
+   'reader-desc-status', 'reader-source', 'reader-papago', 'reader-papago-web', 'app-version',
    'settings-open-btn', 'settings-panel', 'shell', 'place-title',
    'shelf-counter', 'shelf-prev', 'shelf-next',
    'dock-refresh', 'dock-locate', 'dock-settings']
@@ -1629,9 +1627,6 @@
     if (readerItem === it) fillReader(it);
     return fetchArticleText(it).then(function (text) {
       if (!text || text.length < 120) throw new Error('isi artikel tidak terambil');
-      /* Teks asli disimpan di memori saja (tidak ikut cache berita):
-         bahan ringkasan Gemini opsional dan terjemahan ulang. */
-      it.articleText = text;
       return translateLong(text, it.lang || activeProfile().lang);
     }).then(function (translated) {
       it.articleId = translated; it.articleState = 'ok'; saveCacheSoon();
@@ -1639,68 +1634,6 @@
       return it;
     }).catch(function () {
       it.articleState = 'gagal';
-      if (readerItem === it) fillReader(it);
-      return it;
-    });
-  }
-  /* ---------- Ringkasan Gemini opsional (key milik Wahyu sendiri) ----------
-     Gemini tidak bisa ditanam tanpa kunci: API-nya wajib API key dari
-     akun Google pemiliknya, sama seperti Foto Laporan Cold WMS. Jadi
-     kolom key di pengaturan bersifat opsional, kosong berarti fitur
-     mati dan Papago tetap jalan. Key disimpan hanya di localStorage
-     HP ini, tidak ikut cache berita/backup, dan hanya dikirim ke
-     Google saat tombol Ringkasan Gemini ditekan. Tidak ada key yang
-     ditanam di kode. */
-  var GEMINI_KEY_KEY = 'teman-senghwal-gemini-key-v1';
-  function loadGeminiKey() {
-    try { return (localStorage.getItem(GEMINI_KEY_KEY) || '').trim(); }
-    catch (e) { return ''; }
-  }
-  function saveGeminiKey(key) {
-    try {
-      if (key) localStorage.setItem(GEMINI_KEY_KEY, key.trim());
-      else localStorage.removeItem(GEMINI_KEY_KEY);
-    } catch (e) {}
-  }
-  function geminiSummary(it) {
-    var key = loadGeminiKey();
-    if (!key) {
-      it.geminiState = 'tanpa-key';
-      if (readerItem === it) fillReader(it);
-      return Promise.resolve(it);
-    }
-    it.geminiState = 'memuat';
-    if (readerItem === it) fillReader(it);
-    var ensureText = it.articleText
-      ? Promise.resolve(it.articleText)
-      : loadArticleInti(it, it.articleState !== 'ok').then(function () {
-          return it.articleText || it.descKo || it.titleKo;
-        });
-    return ensureText.then(function (sourceText) {
-      var prompt = 'Ringkas berita berikut ke Bahasa Indonesia yang jelas ' +
-        'dan terperinci untuk pekerja migran Indonesia di Korea. ' +
-        'Tulis: (1) inti berita 2-3 kalimat, (2) poin penting berupa ' +
-        'daftar, (3) dampak atau hal yang perlu diperhatikan pembaca ' +
-        'bila ada. Jangan mengarang fakta di luar teks.\n\nJudul: ' +
-        it.titleKo + '\n\nIsi:\n' + String(sourceText).slice(0, 8000);
-      return timeoutFetch('https://generativelanguage.googleapis.com/' +
-          'v1beta/models/gemini-2.5-flash:generateContent', 30000, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }]
-        })
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        var parts = j && j.candidates && j.candidates[0] &&
-          j.candidates[0].content && j.candidates[0].content.parts;
-        var text = parts ? parts.map(function (p) { return p.text || ''; }).join('') : '';
-        if (!text.trim()) throw new Error('format gemini');
-        it.geminiSummary = text.trim();
-        it.geminiState = 'ok';
-      });
-    }).catch(function () {
-      it.geminiState = 'gagal';
-    }).then(function () {
       if (readerItem === it) fillReader(it);
       return it;
     });
@@ -1828,26 +1761,6 @@
     if (els['reader-papago-web']) {
       els['reader-papago-web'].href = papagoUrl(
         it.titleKo + (it.descKo ? '\n\n' + it.descKo : ''), lang);
-    }
-    if (els['reader-gemini-wrap']) {
-      var hasKey = !!loadGeminiKey();
-      els['reader-gemini'].textContent = it.geminiState === 'memuat'
-        ? 'Gemini meringkas…'
-        : hasKey ? 'Ringkasan Gemini' : 'Ringkasan Gemini (isi key di pengaturan)';
-      els['reader-gemini'].disabled = it.geminiState === 'memuat';
-      els['reader-gemini-output'].textContent = it.geminiSummary || '';
-      els['reader-gemini-output'].hidden = !it.geminiSummary;
-      els['reader-gemini-status'].textContent =
-        it.geminiState === 'tanpa-key'
-          ? 'Gemini butuh API key milikmu sendiri dari Google AI Studio, ' +
-            'sama seperti Foto Laporan Cold WMS. Isi di Pengaturan bila mau; ' +
-            'tanpa key, terjemahan Papago tetap jalan.'
-          : it.geminiState === 'gagal'
-            ? 'Ringkasan Gemini gagal (key, kuota, atau jaringan). ' +
-              'Terjemahan Papago di atas tetap bisa dibaca.'
-            : it.geminiSummary
-              ? 'Ringkasan mesin Gemini dari isi artikel asli. Periksa sumber asli untuk keputusan penting.'
-              : '';
     }
   }
   function updateReader(it) {
@@ -2084,7 +1997,7 @@
       localStorage.setItem(CACHE_KEY, JSON.stringify({
         items: state.items, updatedAt: state.updatedAt,
         lastAttemptAt: state.lastAttemptAt, signature: cacheSignature()
-      }, function (k, v) { return k === 'articleText' ? undefined : v; }));
+      }));
     } catch (e) { /* abaikan */ }
   }
   function loadCache() {
@@ -2401,7 +2314,6 @@
       els['r' + (i + 1) + '-label'].value = r.label;
       els['r' + (i + 1) + '-ko'].value = r.ko;
     });
-    if (els['gemini-key']) els['gemini-key'].value = loadGeminiKey();
     els['weather-lat'].value = settings.weather.lat;
     els['weather-lon'].value = settings.weather.lon;
   }
@@ -2460,7 +2372,6 @@
       mode: 'manual', location: settings.location });
   }
   function saveSettingsFromForm() {
-    if (els['gemini-key']) saveGeminiKey(els['gemini-key'].value || '');
     var before = settings.regions[0].ko;
     settings = readSettingsForm();
     saveSettings();
@@ -2630,9 +2541,6 @@
         if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
-  });
-  if (els['reader-gemini']) els['reader-gemini'].addEventListener('click', function () {
-    if (readerItem) geminiSummary(readerItem);
   });
   els['reader-backdrop'].addEventListener('click', closeReader);
   document.addEventListener('keydown', function (e) {
