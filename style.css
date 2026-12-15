@@ -444,3 +444,13 @@ body.reader-open{overflow:hidden}
   .action-btn,.chip,.tab,.mode-segment button,.icon-btn,.btn,.read-btn,
   .dock-btn,.shelf-btn,.alert-item{transition:none}
 }
+
+/* v3.5: tombol isi lengkap Papago + ringkasan Gemini di lembar baca */
+.actions button.secondary{
+  display:inline-flex;align-items:center;justify-content:center;min-height:48px;
+  padding:11px 16px;border:0;border-radius:999px;cursor:pointer;
+  font-size:13.5px;font-weight:800;background:rgba(255,255,255,.12);color:#fff;
+  text-align:center;
+}
+.actions button:disabled{opacity:.55;cursor:default}
+#reader-gemini-output{white-space:pre-line}

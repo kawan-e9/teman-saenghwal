@@ -39,7 +39,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .reader-backdrop{position:fixed;inset:0;background:rgba(2,10,18,.66);z-index:20}
 .app-version{color:rgba(255,255,255,.55);font-size:12px;margin:26px 0 0}
 </style>
-<link rel="stylesheet" href="./style.css?v=3.4">
+<link rel="stylesheet" href="./style.css?v=3.5">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -60,7 +60,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
       <span class="meta-pill" id="clock">--:--</span>
       <span class="meta-pill" id="today"></span>
       <span id="net-badge" class="badge meta-pill">Memuat…</span>
-      <span class="meta-pill version-pill" id="version-pill">v3.4</span>
+      <span class="meta-pill version-pill" id="version-pill">v3.5</span>
     </div>
     <section class="weather" aria-label="Cuaca hari ini">
       <div class="weather-text">
@@ -164,6 +164,11 @@ svg{width:24px;height:24px;flex:0 0 auto}
         <label>Longitude<input id="weather-lon" type="text" inputmode="decimal" autocomplete="off"></label>
       </div>
     </fieldset>
+    <fieldset class="weather-settings">
+      <legend>Ringkasan Gemini (opsional)</legend>
+      <p class="settings-note">Gemini tidak bisa ditanam tanpa kunci: API-nya wajib API key dari akun Google milikmu sendiri di Google AI Studio, sama seperti Foto Laporan Cold WMS. Bila mau, tempel key-mu di sini; ia disimpan hanya di HP ini dan hanya dikirim ke Google saat tombol Ringkasan Gemini ditekan. Kosong berarti fitur mati dan terjemahan Papago tetap jalan seperti biasa.</p>
+      <label>Gemini API key (opsional)<input id="gemini-key" type="password" autocomplete="off" placeholder="Kosongkan bila tidak memakai Gemini"></label>
+    </fieldset>
     <div class="settings-actions">
       <button id="settings-save" class="btn primary" type="button">Simpan &amp; muat ulang berita</button>
       <button id="settings-reset" class="btn" type="button">Reset wilayah bawaan</button>
@@ -174,12 +179,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
   <details class="sources">
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
-    <p>Berita diambil dari <strong>Google News RSS dan Naver News</strong> sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Berita Naver ditambahkan untuk wilayah aktif dan keselamatan (profil Korea) serta kategori nasional Korea; hasil Google dan Naver digabung, judul yang mirip didedupe, dan tiap kartu ditandai sumbernya Google atau Naver. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, berita Google dan Naver diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis berlapis: corsproxy.link, rss2json, AllOrigins, lalu Codetabs — proksi itu bisa kena batas, dan feed yang gagal memakai hasil terakhirnya dari cache HP. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
-    <p>Judul diterjemahkan mesin tanpa kunci dengan <strong>Papago (Naver) sebagai utama</strong>, lalu MyMemory (kuota anonim terbatas per hari) dan LibreTranslate publik sebagai cadangan, dan Google Translate hanya cadangan terakhir. Di APK, Papago diambil native oleh aplikasi; di web, Papago tidak mengizinkan panggilan langsung dari browser (tidak ada izin CORS), jadi versi web memakai cadangan berikutnya dan tombol Papago membuka situs Papago dengan judul terisi. Kamus istilah resmi tetap memperbaiki nama lembaga yang sering keliru diterjemahkan mesin. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel beberapa paragraf yang diambil (jalur pembaca teks r.jina.ai, cadangan proksi) dan diterjemahkan per potongan kalimat agar tidak terpotong pendek; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
+    <p>Berita diambil dari <strong>Google News RSS dan Naver News</strong> sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Berita Naver ditambahkan untuk wilayah aktif dan keselamatan (profil Korea) serta kategori nasional Korea; hasil Google dan Naver digabung, judul yang mirip didedupe, dan tiap kartu ditandai sumbernya Google atau Naver. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, berita Google dan Naver diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis yang diuji hidup: RSS Google lewat corsproxy.link/corsproxy.net (rss2json cadangan), Naver lewat cors.tools/proxy.cors.dev, diadu berjenjang dan hasil parsial langsung tampil — proksi itu tetap bisa kena batas, dan feed yang gagal memakai hasil terakhirnya dari cache HP, jadi daftar tidak kosong total selama ada satu feed yang berhasil. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
+    <p>Judul dan isi diterjemahkan mesin tanpa kunci dengan <strong>Papago (Naver) sebagai utama</strong>, lalu MyMemory (kuota anonim terbatas per hari), dan Google Translate hanya cadangan terakhir. Di APK, Papago diambil native oleh aplikasi; di web, Papago tidak mengizinkan panggilan langsung dari browser (tidak ada izin CORS), jadi panggilan yang sama dilewatkan proksi corsproxy.link yang terbukti mengizinkannya — web pun memakai Papago beneran. Tombol <strong>Terjemahkan isi lengkap (Papago)</strong> di lembar baca mengambil isi artikel dan menerjemahkannya per paragraf di dalam aplikasi, bukan judul saja. Kamus istilah resmi tetap memperbaiki nama lembaga yang sering keliru diterjemahkan mesin. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel terperinci yang diambil dari halaman media aslinya (di APK native, di web lewat proksi yang terbukti; tautan Google News dicarikan judul yang sama di Naver agar dapat tautan media langsung) dan diterjemahkan Papago per paragraf agar tidak terpotong pendek; bila isi artikel tetap tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. <strong>Ringkasan Gemini</strong> bersifat opsional dan butuh API key milikmu sendiri dari Google AI Studio (diisi di pengaturan, disimpan hanya di HP ini); tanpa key, Papago tetap jalan. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami.</p>
-    <p>Teman Saenghwal v3.4 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v3.5 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v3.4</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v3.5</p>
 </div>
 
 <nav class="dock" aria-label="Navigasi cepat">
@@ -222,9 +227,16 @@ svg{width:24px;height:24px;flex:0 0 auto}
     <p class="reader-desc-status" id="reader-desc-status"></p>
     <p class="original" id="reader-desc-original"></p>
   </div>
+  <div id="reader-gemini-wrap">
+    <h3>Ringkasan Gemini</h3>
+    <p class="reader-desc" id="reader-gemini-output" hidden></p>
+    <p class="reader-desc-status" id="reader-gemini-status"></p>
+  </div>
   <div class="actions reader-actions">
+    <button type="button" class="read-btn" id="reader-papago">Terjemahkan isi lengkap (Papago)</button>
+    <button type="button" class="secondary" id="reader-gemini">Ringkasan Gemini</button>
     <a id="reader-source" href="#" target="_blank" rel="noopener noreferrer">Baca berita asli</a>
-    <a id="reader-papago" class="secondary small" href="#" target="_blank" rel="noopener noreferrer">Papago</a>
+    <a id="reader-papago-web" class="secondary small" href="#" target="_blank" rel="noopener noreferrer">Papago web (judul)</a>
   </div>
 </section>
 <div id="script-fail" class="script-fail" role="alert" hidden>
@@ -234,6 +246,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=3.4"></script>
+<script src="./app.js?v=3.5"></script>
 </body>
 </html>

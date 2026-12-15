@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.4 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.5 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -15,11 +15,12 @@
    didedupe judul mirip, tiap berita ditandai Google atau Naver.
    Terjemahan tanpa kunci, berlapis dan paralel, kartu diperbarui satu
    per satu begitu judulnya jadi: Papago (Naver) dulu -> MyMemory ->
-   LibreTranslate publik -> Google gtx cadangan terakhir, cache lokal,
-   fallback kamus kata kunci. Papago web tidak mengirim header CORS,
-   jadi di browser panggilannya ditolak dan rantai lanjut ke cadangan;
-   di APK Papago diambil native oleh MainActivity (/papago), jalur
-   yang terbukti menjawab tanpa kunci. Cache terjemahan lama era
+   Google gtx cadangan terakhir, cache lokal, fallback kamus kata
+   kunci. Papago tidak mengirim header CORS: di APK diambil native
+   oleh MainActivity (/papago), di web POST yang sama lewat
+   corsproxy.link (terbukti 200 ACAO * v3.5). LibreTranslate dibuang
+   v3.5: semua host publiknya mati/timeout saat diuji dan membuat
+   judul macet. Cache terjemahan lama era
    Google tidak dipakai lagi (kunci cache baru).
    Klik kartu membuka lembar baca "Intinya" di dalam aplikasi.
    Kategori nasional Visa E-9 & Orang Asing dan PMI di Korea tidak terikat
@@ -30,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.4';
+  var APP_VERSION = '3.5';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -374,7 +375,9 @@
    'reader-meta', 'reader-inti', 'reader-article', 'reader-article-status',
    'reader-article-heading',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
-   'reader-desc-status', 'reader-source', 'reader-papago', 'app-version',
+   'reader-desc-status', 'reader-source', 'reader-papago', 'reader-papago-web',
+   'reader-gemini', 'reader-gemini-wrap', 'reader-gemini-output', 'reader-gemini-status',
+   'gemini-key', 'app-version',
    'settings-open-btn', 'settings-panel', 'shell', 'place-title',
    'shelf-counter', 'shelf-prev', 'shelf-next',
    'dock-refresh', 'dock-locate', 'dock-settings']
@@ -453,7 +456,7 @@
   }
   function parseNaverItems(htmlText, feed) {
     var text = String(htmlText || '');
-    /* AllOrigins /get membungkus HTML di JSON {contents: "..."}. */
+    /* Sebagian proksi membungkus HTML di JSON {contents: "..."}. */
     if (text.trim().charAt(0) === '{') {
       try {
         var wrapped = JSON.parse(text);
@@ -576,33 +579,40 @@
          sama seperti RSS. Proksi itu rapuh (terbukti 401/408/522 dari
          sandbox); feed Naver yang gagal memakai cache terakhirnya dan
          berita Google tetap tampil, tidak mengosongkan daftar. */
-      /* corsproxy.io dan cors.lol dibuang v3.4: terbukti menjawab
-         401 butuh kunci API. corsproxy.link terbukti hidup untuk RSS
-         Google (ACAO *), untuk Naver menjawab 403 saat diuji, jadi
-         ditaruh terakhir sebagai cadangan saja. */
+      /* Diuji langsung 15 Des 2026 dengan Origin web: pencarian
+         Naver hidup lewat cors.tools (200, ACAO *) dan proxy.cors.dev
+         (200, ACAO origin; sekali 403 saat diuji ulang, jadi keduanya
+         diadu). corsproxy.link/.net menjawab 403 untuk Naver (IP-nya
+         diblokir Naver), AllOrigins timeout/500, Codetabs 521/putus:
+         ketiganya dibuang dari jalur Naver web v3.5. */
       attempts = attempts.concat([
-        { name: 'AllOrigins', run: function () {
-            return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 8000)
+        { name: 'cors.tools', run: function () {
+            return timeoutFetch('https://cors.tools/proxy?url=' + encodeURIComponent(rss), 9000)
               .then(function (r) { return r.text(); })
               .then(function (t) { return parseNaverItems(t, feed); });
           } },
-        { name: 'Codetabs', run: function () {
-            return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 8000)
-              .then(function (r) { return r.text(); })
-              .then(function (t) { return parseNaverItems(t, feed); });
-          } },
-        { name: 'corsproxy.link', run: function () {
-            return timeoutFetch('https://corsproxy.link/?url=' + encodeURIComponent(rss), 8000)
+        { name: 'proxy.cors.dev', run: function () {
+            return timeoutFetch('https://proxy.cors.dev/' + rss, 9000)
               .then(function (r) { return r.text(); })
               .then(function (t) { return parseNaverItems(t, feed); });
           } }
       ]);
     } else attempts = attempts.concat([
-      /* corsproxy.link diuji langsung 15 Des 2026: RSS Google asli
-         17.027B, ACAO *, dua kueri dan pengulangan berhasil.
-         corsproxy.io/cors.lol dibuang: 401 butuh kunci API. */
+      /* Diuji langsung 15 Des 2026 dengan Origin web: RSS Google
+         hidup cepat lewat corsproxy.link dan corsproxy.net (200,
+         ACAO *, 15 item, ~0,7 detik). proxy.cors.dev dan cors.tools
+         dijawab Google 503 "Sorry" (IP proksinya diblokir Google),
+         AllOrigins timeout/500, Codetabs 521/putus, corsproxy.io
+         dan cors.lol 401 butuh kunci: semua dibuang dari jalur RSS
+         web v3.5. rss2json tetap cadangan terakhir (kuota anonimnya
+         cepat 429, tetapi kadang hidup). */
       { name: 'corsproxy.link', run: function () {
           return timeoutFetch('https://corsproxy.link/?url=' + encodeURIComponent(rss), 8000)
+            .then(function (r) { return r.text(); })
+            .then(function (t) { return parseXmlItems(t, feed); });
+        } },
+      { name: 'corsproxy.net', run: function () {
+          return timeoutFetch('https://corsproxy.net/?url=' + encodeURIComponent(rss), 8000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
@@ -626,16 +636,6 @@
               }).filter(Boolean);
             });
         } },
-      { name: 'AllOrigins', run: function () {
-          return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 6000)
-            .then(function (r) { return r.text(); })
-            .then(function (t) { return parseXmlItems(t, feed); });
-        } },
-      { name: 'Codetabs', run: function () {
-          return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 6000)
-            .then(function (r) { return r.text(); })
-            .then(function (t) { return parseXmlItems(t, feed); });
-        } }
     ]);
     var errors = [];
     function tryNext(i, retried) {
@@ -669,7 +669,49 @@
         return tryNext(i + 1, false);
       });
     }
-    return tryNext(0, false).catch(function (e) {
+    /* Web: jalur diadu berjenjang (jalur berikutnya mulai 2,5 detik
+       kemudian bila yang sebelumnya belum selesai), yang pertama
+       berhasil menang. Berurutan penuh membuat satu proksi lambat
+       menahan semua feed dan web terasa error, padahal jalur lain
+       hidup. APK tetap berurutan: native dulu, proksi cadangan. */
+    function raceAttempts() {
+      return new Promise(function (resolve, reject) {
+        var settled = false, started = 0, failed = 0;
+        function startNext() {
+          if (settled || started >= attempts.length) return;
+          var i = started++;
+          Promise.resolve().then(function () { return attempts[i].run(); })
+            .then(function (items) {
+              if (settled) return;
+              if (!items.length) throw new Error('kosong');
+              settled = true;
+              state.feedLog.push({ label: feed.label, ok: true,
+                via: attempts[i].name, count: items.length });
+              saveFeedCacheEntry(feed, items);
+              resolve(items);
+            }).catch(function (e) {
+              var msg = e && e.message ? e.message : String(e);
+              if (attempts[i].name === 'rss2json' && /HTTP (429|503)/.test(msg)) {
+                rss2jsonCooldownUntil = Date.now() + 60000;
+              }
+              errors.push(attempts[i].name + ' gagal (' + msg + ')');
+              failed++;
+              if (!settled && failed >= attempts.length) {
+                settled = true;
+                reject(new Error(errors.join('; ')));
+              } else if (!settled && started < attempts.length &&
+                         failed >= started) {
+                startNext();
+              }
+            });
+          if (started < attempts.length) {
+            setTimeout(function () { if (!settled) startNext(); }, 2500);
+          }
+        }
+        startNext();
+      });
+    }
+    return (IS_APK ? tryNext(0, false) : raceAttempts()).catch(function (e) {
       var stale = cachedFeedItems(feed, FEED_STALE_MS);
       if (stale) {
         state.staleFeeds++;
@@ -868,8 +910,14 @@
       var core = titleCore(it.titleKo);
       for (var i = 0; i < cores.length; i++) {
         if (titlesSimilar(core, cores[i])) {
-          /* Simpan versi yang ringkasannya lebih lengkap. */
-          if (!out[i].descKo && it.descKo) out[i] = it;
+          /* Utamakan versi Naver: tautannya langsung ke media, isi
+             artikelnya bisa diambil. Tautan Google News hanya halaman
+             pengalih, isinya hampir tidak pernah terambil (vonis
+             lapangan: lembar baca hanya judul). */
+          if (out[i].provider !== 'naver' && it.provider === 'naver') {
+            if (!it.descKo && out[i].descKo) it.descKo = out[i].descKo;
+            out[i] = it;
+          } else if (!out[i].descKo && it.descKo) out[i] = it;
           return;
         }
       }
@@ -885,11 +933,12 @@
      sehingga judul generik "Berita lokal · …" + "Terjemahan menyusul"
      bertahan lama. Sekarang: beberapa penyedia tanpa kunci dicoba berurutan
      per judul, 5 judul jalan paralel, dan tiap kartu diperbarui begitu
-     judulnya jadi. Urutan v3.2 atas permintaan Wahyu: Papago (Naver)
-     dulu, lalu MyMemory dan LibreTranslate publik, Google Translate
-     hanya cadangan terakhir (Lingva dibuang karena backend-nya Google).
-     Penyedia yang gagal 3 kali beruntun dimatikan untuk sesi ini
-     (circuit breaker) agar tidak membuang waktu di antrean berikutnya. */
+     judulnya jadi. Urutan atas permintaan Wahyu: Papago (Naver) dulu
+     (APK native, web lewat corsproxy.link), lalu MyMemory, Google
+     Translate hanya cadangan terakhir. LibreTranslate dibuang v3.5
+     (semua host publiknya mati/timeout). Penyedia yang gagal 3 kali
+     beruntun berpendinginan 60 detik (circuit breaker), bukan mati
+     sesesi. */
   function loadTransCache() {
     try { return JSON.parse(lsGet(TRANS_KEY, OLD_KEYS.trans) || '{}'); } catch (e) { return {}; }
   }
@@ -1003,7 +1052,14 @@
         body.append('source', src); body.append('target', 'id');
         body.append('text', text); body.append('dict', 'false');
         body.append('useGlossary', 'false'); body.append('honorific', 'false');
-        return timeoutFetch('https://papago.naver.com/api/text/translation', 7000, {
+        /* Web v3.5: Papago langsung ditolak CORS, tetapi POST yang
+           sama lewat corsproxy.link terbukti hidup dari uji langsung
+           (200, ACAO *, JSON translatedText, 1,6-1,9 detik untuk
+           judul). Jadi web pun memakai Papago beneran, bukan
+           cadangan. corsproxy.net dan cors.tools untuk POST ini
+           timeout saat diuji, tidak dipakai. */
+        return timeoutFetch('https://corsproxy.link/?url=' +
+            encodeURIComponent('https://papago.naver.com/api/text/translation'), 10000, {
           method: 'POST', body: body
         }).then(function (r) { return r.json(); }).then(function (j) {
           if (!j || !j.translatedText) throw new Error('format papago');
@@ -1013,7 +1069,7 @@
     { id: 'mymemory', label: 'MyMemory', run: function (text, lang) {
         var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 500)) +
           '&langpair=' + encodeURIComponent(lang + '|id');
-        return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
+        return timeoutFetch(url, 5000).then(function (r) { return r.json(); }).then(function (j) {
           /* MyMemory menjawab HTTP 200 juga saat kuota habis; status ada di body. */
           if (!j || Number(j.responseStatus) !== 200) {
             throw new Error('mymemory status ' + (j && j.responseStatus));
@@ -1021,35 +1077,19 @@
           return j.responseData && j.responseData.translatedText;
         });
       } },
-    { id: 'libre', label: 'LibreTranslate', run: function (text, lang) {
-        /* Instans publik tanpa kunci; libretranslate.com sendiri berbayar. */
-        var hosts = ['https://libretranslate.de', 'https://translate.argosopentech.com',
-                     'https://lt.vern.cc', 'https://translate.terraprint.co'];
-        function tryHost(i) {
-          if (i >= hosts.length) throw new Error('libre semua gagal');
-          return timeoutFetch(hosts[i] + '/translate', 7000, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ q: text, source: lang, target: 'id', format: 'text' })
-          }).then(function (r) { return r.json(); }).then(function (j) {
-            if (!j || !j.translatedText) throw new Error('format libre');
-            return j.translatedText;
-          }).catch(function () { return tryHost(i + 1); });
-        }
-        return tryHost(0);
-      } },
     { id: 'google', label: 'Google Translate', run: function (text, lang) {
         /* Endpoint gtx tanpa kunci, CORS terbuka di Chromium. Tidak resmi,
            bisa dibatasi Google sewaktu-waktu, karena itu berlapis di bawah. */
         var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
           encodeURIComponent(lang) + '&tl=id&dt=t&q=' + encodeURIComponent(text);
-        return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
+        return timeoutFetch(url, 6000).then(function (r) { return r.json(); }).then(function (j) {
           if (!j || !Array.isArray(j[0])) throw new Error('format google');
           return j[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
         });
       } }
   ];
   var providerFails = {};
+  var providerCooldownUntil = {};
   /* Teks panjang dipecah per kalimat (maks ~420 karakter per potongan,
      batas aman penyedia tanpa kunci) dan SEMUA potongan diterjemahkan.
      Sebelumnya paragraf dipotong 500 karakter dan MyMemory 160 karakter,
@@ -1108,7 +1148,15 @@
     function tryProvider(i) {
       if (i >= TRANS_PROVIDERS.length) throw new Error('semua penyedia terjemahan gagal');
       var p = TRANS_PROVIDERS[i];
-      if ((providerFails[p.id] || 0) >= 3) return tryProvider(i + 1);
+      /* Circuit breaker berpendinginan, bukan mati sesesi: tiga kali
+         gagal beruntun menonaktifkan penyedia 60 detik, sesudah itu
+         dicoba lagi. Versi lama mematikan Papago sesesi penuh dan
+         antrean jatuh ke LibreTranslate yang semua host-nya mati/
+         lambat (diuji v3.5), judul macet di "Menerjemahkan judul…". */
+      if ((providerFails[p.id] || 0) >= 3) {
+        if (Date.now() < (providerCooldownUntil[p.id] || 0)) return tryProvider(i + 1);
+        providerFails[p.id] = 0;
+      }
       return p.run(text, lang).then(function (raw) {
         var t = validTranslation(raw, text);
         if (!t) throw new Error(p.id + ' hasil tidak sah');
@@ -1118,6 +1166,9 @@
         return out;
       }).catch(function () {
         providerFails[p.id] = (providerFails[p.id] || 0) + 1;
+        if (providerFails[p.id] >= 3) {
+          providerCooldownUntil[p.id] = Date.now() + 60000;
+        }
         return tryProvider(i + 1);
       });
     }
@@ -1132,7 +1183,15 @@
   }
   function translateItems(items) {
     var cache = loadTransCache();
-    var queue = items.filter(function (it) { return !it.titleId; }).slice(0, 100);
+    /* Peringatan darurat dan kartu teratas diterjemahkan dulu, agar
+       yang terlihat pengguna tidak menunggu antrean 100 judul. */
+    var queue = items.filter(function (it) { return !it.titleId; })
+      .map(function (it, i) { return { it: it, i: i }; })
+      .sort(function (a, b) {
+        var pa = a.it.cat === 'darurat' ? 0 : 1, pb = b.it.cat === 'darurat' ? 0 : 1;
+        return pa - pb || a.i - b.i;
+      })
+      .slice(0, 100).map(function (x) { return x.it; });
     queue.forEach(function (it) { it.transState = 'menunggu'; it.transNote = 'Menerjemahkan judul…'; });
     var idx = 0, okCount = 0;
     function worker() {
@@ -1153,7 +1212,7 @@
       });
     }
     var workers = [];
-    for (var w = 0; w < Math.min(5, queue.length); w++) workers.push(worker());
+    for (var w = 0; w < Math.min(6, queue.length); w++) workers.push(worker());
     return Promise.all(workers).then(function () { saveCache(); return okCount; });
   }
   function keywordSummary(it) {
@@ -1302,7 +1361,6 @@
   }
   function cardHtml(it, idx) {
     var lang = it.lang || activeProfile().lang;
-    var papagoTrans = papagoUrl(it.titleKo, lang);
     return '<article class="card' + (it.cat === 'darurat' ? ' is-alert' : '') + '" data-idx="' + idx + '" tabindex="0" role="button" ' +
       'aria-label="Baca terjemahan: ' + esc(cardTitle(it)) + '">' +
       '<div class="card-top"><span class="tag region">' + esc(itemRegionLabel(it)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
@@ -1316,7 +1374,7 @@
       '<span class="card-trans">' + esc(it.transNote || 'Menerjemahkan judul…') + '</span></div>' +
       '<div class="actions"><button type="button" class="read-btn" data-read="' + idx + '">Baca di sini</button>' +
       '<a class="secondary" href="' + esc(safeUrl(it.link)) + '" target="_blank" rel="noopener noreferrer">Berita asli</a>' +
-      '<a class="secondary small" href="' + esc(papagoTrans) + '" target="_blank" rel="noopener noreferrer">Papago</a></div>' +
+      '</div>' +
       '</article>';
   }
   /* Perbarui satu kartu di tempat, tanpa render ulang seluruh daftar,
@@ -1342,18 +1400,62 @@
      Bila gagal (paywall, login, halaman persetujuan, proksi mati), itu
      dinyatakan apa adanya. Isi tidak pernah dikarang. */
   var readerItem = null;
+  /* Ekstrak isi artikel dari HTML media. Media Korea sering tidak
+     memakai <p> untuk badan berita: isinya di div khusus CMS
+     (#article-view-content-div, .news_txt, .article-body, #dic_area,
+     dst.) dengan baris dipisah <br>. Versi lama hanya membaca <p>,
+     sehingga artikel seperti inews365 terbaca 2 paragraf footer saja
+     dan lembar baca menyatakan isi tidak terambil. Sekarang kandidat
+     wadah dikenal dicoba, teksnya dipecah per baris/paragraf, dan
+     kandidat dengan isi terbanyak yang menang. */
+  var ARTICLE_SELECTORS = [
+    '#article-view-content-div', '#articleBodyContents', '#news_body_area',
+    '#dic_area', '.newsct_article', '.article-body', '.article_body',
+    '.news_txt', '.article_txt', '#article-body', '#articleBody',
+    '.article-content', '.news-content', '.article_view', '#newsContent',
+    'article', 'main'
+  ];
+  var BOILERPLATE = /cookie|subscribe|sign in|log in|advertisement|copyright|구독|로그인|쿠키|무단전재|재배포|購読|ログイン|등록번호|발행인|편집인|전화\s*[:：]|팩스|기자\s*[:=]|저작권/i;
+  function blockParagraphs(node) {
+    var clone = node.cloneNode(true);
+    clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,iframe,figure,figcaption,table,ul,ol,button')
+      .forEach(function (n) { n.remove(); });
+    clone.querySelectorAll('br').forEach(function (br) {
+      br.replaceWith(document.createTextNode('\n'));
+    });
+    clone.querySelectorAll('p,div,li').forEach(function (el) {
+      el.appendChild(document.createTextNode('\n'));
+    });
+    var seen = {}, paras = [];
+    String(clone.textContent || '').split(/\n+/).forEach(function (line) {
+      var t = line.replace(/\s+/g, ' ').trim();
+      if (t.length < 25 || seen[t] || BOILERPLATE.test(t)) return;
+      seen[t] = true; paras.push(t);
+    });
+    return paras;
+  }
   function extractArticle(html, baseUrl) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,iframe')
       .forEach(function (n) { n.remove(); });
-    var paras = [], seen = {};
-    doc.querySelectorAll('article p, main p, p').forEach(function (p) {
-      var t = (p.textContent || '').replace(/\s+/g, ' ').trim();
-      if (t.length < 25 || seen[t]) return;
-      if (/cookie|subscribe|sign in|log in|advertisement|copyright|구독|로그인|쿠키|무단전재|재배포|購読|ログイン/i.test(t)) return;
-      seen[t] = true; paras.push(t);
+    var best = [];
+    ARTICLE_SELECTORS.forEach(function (sel) {
+      doc.querySelectorAll(sel).forEach(function (node) {
+        var paras = blockParagraphs(node);
+        var total = paras.join(' ').length;
+        if (total > best.join(' ').length) best = paras;
+      });
     });
-    var text = paras.slice(0, 10).join('\n\n').slice(0, 7000);
+    if (best.join(' ').length < 120) {
+      var bodyParas = blockParagraphs(doc.body || doc.documentElement);
+      if (bodyParas.join(' ').length > best.join(' ').length) best = bodyParas;
+    }
+    var text = best.slice(0, 12).join('\n\n').slice(0, 9000);
+    if (text.length < 120) {
+      var ogDesc = doc.querySelector('meta[property="og:description"]');
+      var desc = ogDesc ? (ogDesc.getAttribute('content') || '').trim() : '';
+      if (desc.length > text.length) text = desc;
+    }
     var canonical = '';
     var link = doc.querySelector('link[rel="canonical"]');
     var og = doc.querySelector('meta[property="og:url"]');
@@ -1363,8 +1465,6 @@
       try { canonical = new URL(canonical, baseUrl).href; } catch (e) { canonical = ''; }
     }
     if (!canonical || /news\.google\./.test(canonical)) {
-      /* Halaman pengalih Google News: tautan eksternal pertama adalah
-         artikel aslinya. */
       var anchors = doc.querySelectorAll('a[href^="http"]');
       for (var i = 0; i < anchors.length; i++) {
         var href = anchors[i].getAttribute('href') || '';
@@ -1373,27 +1473,120 @@
     }
     return { text: text, canonical: canonical };
   }
-  function fetchViaProxies(url) {
-    var attempts = [
-      'https://corsproxy.link/?url=' + encodeURIComponent(url),
-      'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
-      'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url)
-    ];
+  /* Jalur ambil halaman artikel, urutan dari uji langsung 15 Des 2026
+     pada artikel asli (inews365, bzeronews):
+     - APK: native /article (MainActivity, tanpa CORS/proksi).
+     - Web: corsproxy.net (isi utuh), cors.tools (utuh), proxy.cors.dev
+       (hidup, kadang terpotong), corsproxy.link (terpotong 32 KB,
+       cadangan). AllOrigins/Codetabs mati saat diuji, dibuang.
+     - r.jina.ai menjawab 403 saat diuji v3.5, hanya cadangan terakhir
+       dengan timeout pendek, bukan jalur pertama seperti sebelumnya. */
+  function fetchArticleHtml(url) {
+    var attempts = [];
+    if (IS_APK) {
+      attempts.push({ name: 'APK native artikel', run: function () {
+        return timeoutFetch('/article?url=' + encodeURIComponent(url), 15000)
+          .then(function (r) { return r.text(); });
+      } });
+    }
+    attempts = attempts.concat([
+      { name: 'corsproxy.net', run: function () {
+          return timeoutFetch('https://corsproxy.net/?url=' + encodeURIComponent(url), 10000)
+            .then(function (r) { return r.text(); });
+        } },
+      { name: 'cors.tools', run: function () {
+          return timeoutFetch('https://cors.tools/proxy?url=' + encodeURIComponent(url), 10000)
+            .then(function (r) { return r.text(); });
+        } },
+      { name: 'proxy.cors.dev', run: function () {
+          return timeoutFetch('https://proxy.cors.dev/' + url, 10000)
+            .then(function (r) { return r.text(); });
+        } },
+      { name: 'corsproxy.link', run: function () {
+          return timeoutFetch('https://corsproxy.link/?url=' + encodeURIComponent(url), 10000)
+            .then(function (r) { return r.text(); });
+        } }
+    ]);
+    var errors = [];
     function tryNext(i) {
-      if (i >= attempts.length) throw new Error('semua proksi artikel gagal');
-      return timeoutFetch(attempts[i], 10000).then(function (r) { return r.text(); })
-        .then(function (t) {
-          if (!t || t.length < 200) throw new Error('artikel kosong');
-          return t;
-        }).catch(function () { return tryNext(i + 1); });
+      if (i >= attempts.length) throw new Error(errors.join('; '));
+      return Promise.resolve().then(function () { return attempts[i].run(); })
+        .then(function (html) {
+          if (!html || html.length < 200) throw new Error('artikel kosong');
+          var got = extractArticle(html, url);
+          if (got.text.length < 120) {
+            throw new Error('isi tidak terurai dari ' + attempts[i].name);
+          }
+          return got;
+        }).catch(function (e) {
+          errors.push(attempts[i].name + ': ' + (e && e.message ? e.message : e));
+          return tryNext(i + 1);
+        });
     }
     return tryNext(0);
   }
-  /* Isi artikel lebih lengkap: r.jina.ai (pembaca teks publik, CORS
-     terbuka) mengikuti pengalihan Google News dan mengembalikan teks
-     artikel sebagai markdown; itu jalur yang terbukti untuk tautan
-     Google News yang lewat proksi HTML biasa hanya jadi halaman pengalih.
-     Cadangan: proksi HTML + canonical seperti sebelumnya. */
+  /* Tautan Google News hanya halaman pengalih tanpa isi dan tanpa
+     tautan media yang terbaca. Untuk berita Korea, cari judul yang
+     sama di Naver News (jalur yang terbukti) dan ambil tautan media
+     langsungnya. Di APK pencarian itu native lewat /proxy. */
+  function findNaverArticleByTitle(it) {
+    var feed = { query: it.titleKo, provider: 'naver' };
+    var url = naverUrl(feed);
+    var attempts = [];
+    if (IS_APK) {
+      attempts.push(function () {
+        return timeoutFetch('/proxy?url=' + encodeURIComponent(url), 12000)
+          .then(function (r) { return r.text(); });
+      });
+    }
+    attempts = attempts.concat([
+      function () {
+        return timeoutFetch('https://cors.tools/proxy?url=' + encodeURIComponent(url), 10000)
+          .then(function (r) { return r.text(); });
+      },
+      function () {
+        return timeoutFetch('https://proxy.cors.dev/' + url, 10000)
+          .then(function (r) { return r.text(); });
+      }
+    ]);
+    function tryNext(i) {
+      if (i >= attempts.length) throw new Error('pencarian judul Naver gagal');
+      return Promise.resolve().then(attempts[i]).then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var anchors = doc.querySelectorAll('a[data-heatmap-target=".title"]');
+        var core = titleCore(it.titleKo);
+        for (var k = 0; k < anchors.length; k++) {
+          var href = anchors[k].getAttribute('href') || '';
+          var title = (anchors[k].textContent || '').replace(/\s+/g, ' ').trim();
+          if (href && titlesSimilar(core, titleCore(title))) return href;
+        }
+        throw new Error('judul sama tidak ketemu di Naver');
+      }).catch(function () { return tryNext(i + 1); });
+    }
+    return tryNext(0);
+  }
+  function fetchArticleText(it) {
+    var url = it.link;
+    var isGoogleLink = /news\.google\./.test(url);
+    var first = (isGoogleLink && (it.lang || 'ko') === 'ko')
+      ? findNaverArticleByTitle(it).then(function (direct) {
+          it.directLink = direct;
+          return fetchArticleHtml(direct);
+        }).catch(function () { return fetchArticleHtml(url); })
+      : fetchArticleHtml(url);
+    return first.then(function (got) { return got.text; }).catch(function (firstErr) {
+      /* Cadangan terakhir pembaca teks; timeout pendek karena
+         r.jina.ai menjawab 403 saat diuji v3.5. */
+      var target = it.directLink || url;
+      return timeoutFetch('https://r.jina.ai/' + target, 8000)
+        .then(function (r) { return r.text(); })
+        .then(function (t) {
+          var text = cleanMarkdown(t);
+          if (text.length < 120) throw firstErr;
+          return text;
+        }).catch(function () { throw firstErr; });
+    });
+  }
   function cleanMarkdown(text) {
     var paras = [], seen = {};
     String(text || '').split(/\n\s*\n/).forEach(function (block) {
@@ -1404,47 +1597,17 @@
         .replace(/^(Title|URL Source|Published Time|Markdown Content):.*$/gim, '')
         .replace(/\s+/g, ' ').trim();
       if (t.length < 25 || seen[t]) return;
-      if (/cookie|subscribe|sign in|log in|advertisement|copyright|구독|로그인|쿠키|무단전재|재배포|購読|ログイン/i.test(t)) return;
+      if (BOILERPLATE.test(t)) return;
       seen[t] = true; paras.push(t);
     });
-    return paras.slice(0, 10).join('\n\n').slice(0, 7000);
-  }
-  function fetchArticleText(url) {
-    return timeoutFetch('https://r.jina.ai/' + url, 12000)
-      .then(function (r) { return r.text(); })
-      .then(function (t) {
-        var text = cleanMarkdown(t);
-        if (text.length < 120) throw new Error('jina terlalu pendek');
-        return text;
-      })
-      .catch(function () {
-        return fetchViaProxies(url).then(function (html) {
-          var got = extractArticle(html, url);
-          if (got.text.length >= 120) return got.text;
-          if (got.canonical && got.canonical !== url && /^https?:/.test(got.canonical)) {
-            return timeoutFetch('https://r.jina.ai/' + got.canonical, 12000)
-              .then(function (r) { return r.text(); })
-              .then(function (t) {
-                var text = cleanMarkdown(t);
-                if (text.length >= 120) return text;
-                throw new Error('canonical jina pendek');
-              })
-              .catch(function () {
-                return fetchViaProxies(got.canonical).then(function (html2) {
-                  return extractArticle(html2, got.canonical).text;
-                });
-              });
-          }
-          return got.text;
-        });
-      });
+    return paras.slice(0, 12).join('\n\n').slice(0, 9000);
   }
   function translateLong(text, lang) {
     /* Semua paragraf diterjemahkan utuh (translateText memecah per
        kalimat bila panjang), tiga pekerja paralel, urutan terjaga.
        Tidak ada lagi potongan 500 karakter yang membuat isi kepotong. */
     var cache = loadTransCache();
-    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 10);
+    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 12);
     var results = new Array(parts.length), nextPart = 0;
     function partWorker() {
       if (nextPart >= parts.length) return Promise.resolve();
@@ -1458,19 +1621,88 @@
     for (var pw = 0; pw < Math.min(3, parts.length); pw++) partWorkers.push(partWorker());
     return Promise.all(partWorkers).then(function () { return results.join('\n\n'); });
   }
-  function loadArticleInti(it) {
-    if (it.articleState === 'ok' || it.articleState === 'memuat') return; /* 'gagal' dicoba lagi */
+  function loadArticleInti(it, force) {
+    if (!force && (it.articleState === 'ok' || it.articleState === 'memuat')) {
+      return Promise.resolve(it);
+    }
     it.articleState = 'memuat';
     if (readerItem === it) fillReader(it);
-    fetchArticleText(it.link).then(function (text) {
+    return fetchArticleText(it).then(function (text) {
       if (!text || text.length < 120) throw new Error('isi artikel tidak terambil');
+      /* Teks asli disimpan di memori saja (tidak ikut cache berita):
+         bahan ringkasan Gemini opsional dan terjemahan ulang. */
+      it.articleText = text;
       return translateLong(text, it.lang || activeProfile().lang);
     }).then(function (translated) {
       it.articleId = translated; it.articleState = 'ok'; saveCacheSoon();
       if (readerItem === it) fillReader(it);
+      return it;
     }).catch(function () {
       it.articleState = 'gagal';
       if (readerItem === it) fillReader(it);
+      return it;
+    });
+  }
+  /* ---------- Ringkasan Gemini opsional (key milik Wahyu sendiri) ----------
+     Gemini tidak bisa ditanam tanpa kunci: API-nya wajib API key dari
+     akun Google pemiliknya, sama seperti Foto Laporan Cold WMS. Jadi
+     kolom key di pengaturan bersifat opsional, kosong berarti fitur
+     mati dan Papago tetap jalan. Key disimpan hanya di localStorage
+     HP ini, tidak ikut cache berita/backup, dan hanya dikirim ke
+     Google saat tombol Ringkasan Gemini ditekan. Tidak ada key yang
+     ditanam di kode. */
+  var GEMINI_KEY_KEY = 'teman-senghwal-gemini-key-v1';
+  function loadGeminiKey() {
+    try { return (localStorage.getItem(GEMINI_KEY_KEY) || '').trim(); }
+    catch (e) { return ''; }
+  }
+  function saveGeminiKey(key) {
+    try {
+      if (key) localStorage.setItem(GEMINI_KEY_KEY, key.trim());
+      else localStorage.removeItem(GEMINI_KEY_KEY);
+    } catch (e) {}
+  }
+  function geminiSummary(it) {
+    var key = loadGeminiKey();
+    if (!key) {
+      it.geminiState = 'tanpa-key';
+      if (readerItem === it) fillReader(it);
+      return Promise.resolve(it);
+    }
+    it.geminiState = 'memuat';
+    if (readerItem === it) fillReader(it);
+    var ensureText = it.articleText
+      ? Promise.resolve(it.articleText)
+      : loadArticleInti(it, it.articleState !== 'ok').then(function () {
+          return it.articleText || it.descKo || it.titleKo;
+        });
+    return ensureText.then(function (sourceText) {
+      var prompt = 'Ringkas berita berikut ke Bahasa Indonesia yang jelas ' +
+        'dan terperinci untuk pekerja migran Indonesia di Korea. ' +
+        'Tulis: (1) inti berita 2-3 kalimat, (2) poin penting berupa ' +
+        'daftar, (3) dampak atau hal yang perlu diperhatikan pembaca ' +
+        'bila ada. Jangan mengarang fakta di luar teks.\n\nJudul: ' +
+        it.titleKo + '\n\nIsi:\n' + String(sourceText).slice(0, 8000);
+      return timeoutFetch('https://generativelanguage.googleapis.com/' +
+          'v1beta/models/gemini-2.5-flash:generateContent', 30000, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }]
+        })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        var parts = j && j.candidates && j.candidates[0] &&
+          j.candidates[0].content && j.candidates[0].content.parts;
+        var text = parts ? parts.map(function (p) { return p.text || ''; }).join('') : '';
+        if (!text.trim()) throw new Error('format gemini');
+        it.geminiSummary = text.trim();
+        it.geminiState = 'ok';
+      });
+    }).catch(function () {
+      it.geminiState = 'gagal';
+    }).then(function () {
+      if (readerItem === it) fillReader(it);
+      return it;
     });
   }
   /* Tumpukan overlay + history state: tombol/gestur kembali Android dan
@@ -1562,7 +1794,7 @@
     }
     els['reader-article-status'].textContent =
       it.articleState === 'ok'
-        ? 'Paragraf awal artikel, terjemahan mesin. Isi lengkap ada di berita asli.'
+        ? 'Isi artikel terperinci, terjemahan Papago per paragraf. Berita asli tetap rujukan utama.'
         : it.articleState === 'memuat'
           ? 'Mengambil isi artikel untuk diringkas intinya…'
           : it.articleState === 'gagal'
@@ -1583,8 +1815,40 @@
           ? 'Ringkasan belum bisa diterjemahkan mesin; teks asli tampil di bawah.'
           : 'Menerjemahkan ringkasan…';
     }
-    els['reader-source'].href = safeUrl(it.link);
-    els['reader-papago'].href = papagoUrl(it.titleKo, lang);
+    els['reader-source'].href = safeUrl(it.directLink || it.link);
+    /* Tombol Papago utama menerjemahkan ISI LENGKAP di dalam aplikasi
+       (bukan judul saja seperti sebelumnya): memicu ambil isi +
+       terjemahan Papago per paragraf, lalu gulir ke hasilnya. */
+    els['reader-papago'].textContent = it.articleState === 'ok'
+      ? 'Isi lengkap sudah diterjemahkan Papago'
+      : it.articleState === 'memuat'
+        ? 'Mengambil & menerjemahkan isi…'
+        : 'Terjemahkan isi lengkap (Papago)';
+    els['reader-papago'].disabled = it.articleState === 'memuat';
+    if (els['reader-papago-web']) {
+      els['reader-papago-web'].href = papagoUrl(
+        it.titleKo + (it.descKo ? '\n\n' + it.descKo : ''), lang);
+    }
+    if (els['reader-gemini-wrap']) {
+      var hasKey = !!loadGeminiKey();
+      els['reader-gemini'].textContent = it.geminiState === 'memuat'
+        ? 'Gemini meringkas…'
+        : hasKey ? 'Ringkasan Gemini' : 'Ringkasan Gemini (isi key di pengaturan)';
+      els['reader-gemini'].disabled = it.geminiState === 'memuat';
+      els['reader-gemini-output'].textContent = it.geminiSummary || '';
+      els['reader-gemini-output'].hidden = !it.geminiSummary;
+      els['reader-gemini-status'].textContent =
+        it.geminiState === 'tanpa-key'
+          ? 'Gemini butuh API key milikmu sendiri dari Google AI Studio, ' +
+            'sama seperti Foto Laporan Cold WMS. Isi di Pengaturan bila mau; ' +
+            'tanpa key, terjemahan Papago tetap jalan.'
+          : it.geminiState === 'gagal'
+            ? 'Ringkasan Gemini gagal (key, kuota, atau jaringan). ' +
+              'Terjemahan Papago di atas tetap bisa dibaca.'
+            : it.geminiSummary
+              ? 'Ringkasan mesin Gemini dari isi artikel asli. Periksa sumber asli untuk keputusan penting.'
+              : '';
+    }
   }
   function updateReader(it) {
     if (readerItem === it && !els.reader.hidden) fillReader(it);
@@ -1820,7 +2084,7 @@
       localStorage.setItem(CACHE_KEY, JSON.stringify({
         items: state.items, updatedAt: state.updatedAt,
         lastAttemptAt: state.lastAttemptAt, signature: cacheSignature()
-      }));
+      }, function (k, v) { return k === 'articleText' ? undefined : v; }));
     } catch (e) { /* abaikan */ }
   }
   function loadCache() {
@@ -2137,6 +2401,7 @@
       els['r' + (i + 1) + '-label'].value = r.label;
       els['r' + (i + 1) + '-ko'].value = r.ko;
     });
+    if (els['gemini-key']) els['gemini-key'].value = loadGeminiKey();
     els['weather-lat'].value = settings.weather.lat;
     els['weather-lon'].value = settings.weather.lon;
   }
@@ -2195,6 +2460,7 @@
       mode: 'manual', location: settings.location });
   }
   function saveSettingsFromForm() {
+    if (els['gemini-key']) saveGeminiKey(els['gemini-key'].value || '');
     var before = settings.regions[0].ko;
     settings = readSettingsForm();
     saveSettings();
@@ -2355,6 +2621,19 @@
     if (card && e.target === card) { e.preventDefault(); openReader(Number(card.getAttribute('data-idx'))); }
   });
   els['reader-close'].addEventListener('click', closeReader);
+  if (els['reader-papago']) els['reader-papago'].addEventListener('click', function () {
+    if (!readerItem) return;
+    var it = readerItem;
+    loadArticleInti(it, it.articleState === 'gagal').then(function () {
+      if (readerItem === it && it.articleState === 'ok') {
+        var h = els['reader-article-heading'];
+        if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+  if (els['reader-gemini']) els['reader-gemini'].addEventListener('click', function () {
+    if (readerItem) geminiSummary(readerItem);
+  });
   els['reader-backdrop'].addEventListener('click', closeReader);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && !els.reader.hidden) closeReader();

@@ -76,6 +76,9 @@ import java.util.zip.GZIPInputStream;
  * membuat jalur native tidak pernah dicoba), badan respons dibaca
  * tuntas termasuk gzip, kotak tempel peringatan dibuang atas
  * permintaan Wahyu (zona peringatan dari berita tetap ada).
+ * v3.5: endpoint /article mengambil halaman artikel native agar
+ * isi terperinci benar-benar terambil di APK (sebelumnya lembar
+ * baca hanya judul karena proksi publik/r.jina.ai rapuh).
  * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
@@ -123,7 +126,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.4");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.5");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
@@ -136,6 +139,9 @@ public class MainActivity extends Activity {
                     String path = uri.getPath() == null ? "" : uri.getPath();
                     if ("/proxy".equals(path)) {
                         return fetchNewsNative(uri.getQueryParameter("url"));
+                    }
+                    if ("/article".equals(path)) {
+                        return fetchArticleNative(uri.getQueryParameter("url"));
                     }
                     if ("/papago".equals(path)) {
                         return fetchPapagoNative(
@@ -291,6 +297,84 @@ public class MainActivity extends Activity {
             return false;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /**
+     * Daftar putih artikel native: halaman berita dari tautan feed.
+     * Hanya https ke host publik; localhost, IP privat literal,
+     * kredensial di URL, dan host aplikasi sendiri ditolak. Ini bukan
+     * proksi umum untuk sembarang skema/host internal.
+     */
+    static boolean isAllowedArticleUrl(String raw) {
+        if (raw == null) return false;
+        try {
+            URL u = new URL(raw);
+            if (!"https".equals(u.getProtocol())) return false;
+            if (u.getUserInfo() != null) return false;
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase();
+            if (host.isEmpty() || ASSET_HOST.equals(host)
+                    || "localhost".equals(host) || host.endsWith(".local")) {
+                return false;
+            }
+            if (host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
+                String[] parts = host.split("\\.");
+                int a = Integer.parseInt(parts[0]);
+                int b = Integer.parseInt(parts[1]);
+                if (a == 10 || a == 127 || a == 0
+                        || (a == 172 && b >= 16 && b <= 31)
+                        || (a == 192 && b == 168)
+                        || (a == 169 && b == 254)) {
+                    return false;
+                }
+            }
+            return host.contains(".");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Ambil halaman artikel secara native (v3.5): tautan media dari
+     * feed Naver/Google dibuka langsung HttpURLConnection mengikuti
+     * pengalihan, badan HTML dibaca tuntas, JS mengekstrak paragraf
+     * isi dan menerjemahkannya Papago per paragraf. Sebelumnya isi
+     * artikel di APK lewat proksi publik/r.jina.ai yang rapuh,
+     * sehingga lembar baca hanya berisi judul.
+     */
+    private WebResourceResponse fetchArticleNative(String rawUrl) {
+        if (!isAllowedArticleUrl(rawUrl)) {
+            return textResponse(502, "URL artikel tidak diizinkan");
+        }
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(rawUrl).openConnection();
+            conn.setConnectTimeout(7000);
+            conn.setReadTimeout(12000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                            + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+            conn.setRequestProperty("Accept",
+                    "text/html,application/xhtml+xml,*/*");
+            conn.setRequestProperty("Accept-Language", "ko-KR,ko;q=0.9,id;q=0.8");
+            conn.setRequestProperty("Accept-Encoding", "gzip");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return textResponse(502, "Artikel menjawab HTTP " + code);
+            }
+            byte[] body = readBody(conn);
+            if (body.length == 0) return textResponse(502, "Artikel kosong");
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            headers.put("Content-Length", String.valueOf(body.length));
+            return new WebResourceResponse("text/html", "UTF-8",
+                    200, "OK", headers, new ByteArrayInputStream(body));
+        } catch (Exception e) {
+            return textResponse(502, "Gagal mengambil artikel: "
+                    + e.getClass().getSimpleName() + " " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 

@@ -26,6 +26,56 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.5 — web tidak error + isi artikel terperinci + Gemini opsional
+
+Vonis lapangan: APK v3.4 beritanya banyak, versi web malah error, dan
+lembar baca hanya seperti judul ("Isi lengkap belum bisa diambil
+otomatis", tombol Papago hanya menerjemahkan judul). Wahyu bertanya
+opsi terjemahan bagus seperti Gemini.
+
+- **Jalur web dari uji langsung 15 Des 2026** (Origin web, header CORS
+  diperiksa): RSS Google hidup cepat lewat corsproxy.link dan
+  corsproxy.net (200, ACAO *); Naver hidup lewat cors.tools dan
+  proxy.cors.dev (200, ACAO), sedangkan corsproxy.* dijawab Naver 403
+  dan proxy.cors.dev/cors.tools dijawab Google 503. AllOrigins
+  timeout/500, Codetabs 521/putus, corsproxy.io/cors.lol 401:
+  dibuang. Jalur web diadu berjenjang (jalur berikutnya mulai 2,5
+  detik kemudian), hasil parsial langsung tampil, cache terakhir
+  tetap tampil, diagnosis jujur bila kosong.
+- **Papago di web beneran:** Papago menolak panggilan langsung
+  browser (tanpa CORS), tetapi POST yang sama lewat corsproxy.link
+  terbukti 200 ACAO * dengan JSON translatedText (1,6-1,9 detik per
+  judul). Rantai: Papago -> MyMemory -> Google cadangan terakhir.
+  LibreTranslate dibuang: semua host publiknya mati/timeout saat
+  diuji dan membuat judul macet di "Menerjemahkan judul…". Circuit
+  breaker penyedia kini berpendinginan 60 detik, bukan mati sesesi.
+- **Isi artikel terperinci:** ekstraktor membaca wadah badan berita
+  media Korea (#article-view-content-div, .news_txt, .article-body,
+  #dic_area, dst. dengan baris <br>), bukan hanya <p>. Di APK isi
+  diambil native lewat endpoint /article (https host publik, IP
+  privat/localhost ditolak); di web lewat corsproxy.net, cors.tools,
+  proxy.cors.dev, corsproxy.link. Tautan Google News dicarikan judul
+  yang sama di Naver untuk tautan media langsung, dan dedupe
+  mengutamakan versi Naver. Tombol **Terjemahkan isi lengkap
+  (Papago)** menerjemahkan isi per paragraf di dalam aplikasi.
+- **Gemini opsional, key milik Wahyu sendiri:** Gemini wajib API key
+  dari akun Google pemiliknya di AI Studio, sama seperti Foto
+  Laporan Cold WMS; tidak ada key yang ditanam. Kolom key opsional
+  di pengaturan, disimpan hanya di localStorage HP, hanya dikirim
+  ke Google saat tombol Ringkasan Gemini ditekan. Tanpa key fitur
+  mati dan Papago tetap jalan.
+- **Bukti uji headless jaringan asli** (intersepsi permintaan
+  meneruskan header CORS asli server, browser menegakkan CORS):
+  100 kartu tampil, 14/15 feed berhasil, judul terjemahan Papago,
+  lembar baca isi terperinci 2.656 karakter, kartu tautan Google
+  isi 973 karakter, nol pageerror, overflow nol di 412 dan 360px.
+  Batas jujur: web tetap bergantung proksi publik gratis yang bisa
+  kena batas sewaktu-waktu; APK native tetap jalur paling andal.
+  Ringkasan Gemini belum teruji tanpa key Wahyu.
+
+Versi 3.5, cache service worker `teman-saenghwal-v17`, aset `?v=3.5`,
+APK versionCode 10 (build-apk.sh diperbarui, APK dibangun agen utama).
+
 ## v3.4 — penjadwal feed tidak boleh membuang hasil parsial
 
 Vonis lapangan 15 Des 2026 pukul 10.10 (web) dan 10.14 (APK): diagnosis
