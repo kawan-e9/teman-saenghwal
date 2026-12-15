@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.2 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.3 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -30,7 +30,20 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.2';
+  var APP_VERSION = '3.3';
+  /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
+     memulihkan halaman lama file:///android_asset/index.html dari
+     savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
+     origin-nya file:// sehingga deteksi APK gagal, jalur native
+     /proxy tidak pernah dicoba, dan semua proksi publik gagal.
+     Bridge AndroidBridge hanya ada di APK: bila bridge ada tetapi
+     origin bukan appassets, pindah sekali ke origin yang benar. */
+  var HAS_BRIDGE = typeof window.AndroidBridge !== 'undefined';
+  var IS_APK_ORIGIN = location.hostname === 'appassets.androidplatform.net';
+  if (HAS_BRIDGE && !IS_APK_ORIGIN) {
+    location.replace('https://appassets.androidplatform.net/assets/index.html');
+    return;
+  }
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   /* v2: cache terjemahan lama era Google Translate tidak dipakai lagi,
      agar hasil Papago yang tampil (permintaan Wahyu v3.2). */
@@ -353,8 +366,7 @@
   var els = {};
   ['list', 'status', 'refresh', 'clock', 'today', 'net-badge', 'w-temp', 'w-desc', 'w-detail', 'source-status',
    'eyebrow', 'hero-sub', 'locate-btn', 'manual-btn', 'notify-btn', 'location-status', 'alert-zone',
-   'paste-alert-input', 'paste-alert-btn', 'paste-alert-clear', 'paste-alert-status',
-   'paste-alert-result', 'paste-alert-inti', 'paste-alert-translated', 'paste-alert-note',
+   'diag-status', 'version-pill',
    'weather-place', 'weather-current', 'weather-search', 'weather-search-btn', 'weather-results',
    'weather-lat', 'weather-lon', 'settings-save', 'settings-reset', 'settings-status',
    'r1-label', 'r1-ko', 'r2-label', 'r2-ko', 'r3-label', 'r3-ko',
@@ -365,7 +377,7 @@
    'reader-desc-status', 'reader-source', 'reader-papago', 'app-version',
    'settings-open-btn', 'settings-panel', 'shell', 'place-title',
    'shelf-counter', 'shelf-prev', 'shelf-next',
-   'dock-refresh', 'dock-locate', 'dock-alert', 'dock-settings']
+   'dock-refresh', 'dock-locate', 'dock-settings']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -508,6 +520,14 @@
   }
   function cachedFeedItems(feed, maxAgeMs) {
     var entry = loadFeedCache().feeds[feed.id];
+    if (!entry) {
+      /* Tanda tangan wilayah berubah (lokasi/manual): cache per-feed
+         lama tetap boleh jadi cadangan stale, bukan dibuang. */
+      try {
+        var raw = JSON.parse(localStorage.getItem(FEED_CACHE_KEY) || 'null');
+        if (raw && raw.feeds) entry = raw.feeds[feed.id];
+      } catch (e) {}
+    }
     if (!entry || !Array.isArray(entry.items) || !entry.items.length) return null;
     var age = Date.now() - new Date(entry.at).getTime();
     if (!isFinite(age) || age > maxAgeMs) return null;
@@ -529,7 +549,7 @@
      tidak ada, proksi publik tetap dipakai. Bug v3.0: APK memuat aset
      dari file:// sehingga origin fetch null dan semua jalur berita
      gagal, padahal versi web beritanya keluar. */
-  var IS_APK = location.hostname === 'appassets.androidplatform.net';
+  var IS_APK = IS_APK_ORIGIN;
   function fetchFeed(feed) {
     var isNaver = feed.provider === 'naver';
     var rss = isNaver ? naverUrl(feed) : feedUrl(feed.query, feed);
@@ -540,9 +560,15 @@
          MainActivity lewat /proxy (izin domain diperluas v3.2), tanpa
          CORS dan tanpa kuota proksi publik. */
       attempts.push({ name: 'APK native', run: function () {
-        return timeoutFetch('/proxy?url=' + encodeURIComponent(rss), 12000)
+        return timeoutFetch('/proxy?url=' + encodeURIComponent(rss), 15000)
           .then(function (r) { return r.text(); })
-          .then(function (t) { return parse(t, feed); });
+          .then(function (t) {
+            try { return parse(t, feed); }
+            catch (e) {
+              var head = String(t || '').replace(/\s+/g, ' ').slice(0, 60);
+              throw new Error(e.message + ' [isi awal: ' + head + ']');
+            }
+          });
       } });
     }
     if (isNaver) {
@@ -617,6 +643,12 @@
         return items;
       }).catch(function (e) {
         var msg = e && e.message ? e.message : String(e);
+        /* Jalur native dicoba dua kali sebelum menyerah ke proksi:
+           kegagalan sesaat jaringan seluler tidak boleh mengosongkan
+           semua feed (vonis lapangan 10.04, semua jalur gagal). */
+        if (attempts[i].name === 'APK native' && !retried) {
+          return delay(900).then(function () { return tryNext(i, true); });
+        }
         /* Coba ulang terbatas dengan backoff hanya untuk 429/503 rss2json,
            satu kali; bila tetap kena batas, masa dingin untuk feed lain. */
         if (attempts[i].name === 'rss2json' && /HTTP (429|503)/.test(msg)) {
@@ -1042,11 +1074,9 @@
         return { text: results.join(' '), provider: chunkProvider || 'cache' };
       });
     }
-    /* opts.noStore: teks tempelan peringatan darurat tidak dibaca/ditulis
-       ke cache terjemahan localStorage. */
-    var noStore = !!(opts && opts.noStore);
+    /* Cache terjemahan lokal per bahasa sumber. */
     var cacheKey = lang + '|' + text;
-    var hit = noStore ? null : (cache[cacheKey] || (lang === 'ko' ? cache[text] : null));
+    var hit = cache[cacheKey] || (lang === 'ko' ? cache[text] : null);
     if (hit) {
       var cached = (typeof hit === 'string') ? { text: hit, provider: 'cache' } : hit;
       if (cached && cached.text) {
@@ -1063,7 +1093,7 @@
         if (!t) throw new Error(p.id + ' hasil tidak sah');
         providerFails[p.id] = 0;
         var out = { text: t, provider: p.label };
-        if (!noStore) { cache[cacheKey] = out; saveTransCache(cache); }
+        cache[cacheKey] = out; saveTransCache(cache);
         return out;
       }).catch(function () {
         providerFails[p.id] = (providerFails[p.id] || 0) + 1;
@@ -1626,191 +1656,6 @@
       btn.addEventListener('click', function () { openReader(Number(btn.getAttribute('data-alert-idx'))); });
     });
   }
-  /* ---------- Kotak tempel peringatan darurat ----------
-     재난문자 Cell Broadcast tidak bisa dibaca aplikasi web; Wahyu menyalin
-     teksnya dari aplikasi Pesan dan menempelnya di sini. Terjemahan penuh
-     memakai rantai translateText yang sama (tanpa disimpan ke cache),
-     intinya diekstrak lokal dari kata kunci Korea/Jepang/Inggris. */
-  var ALERT_HAZARDS = [
-    [['호우', '폭우', '집중호우', '大雨', '豪雨', 'heavy rain', 'downpour'], 'hujan lebat'],
-    [['홍수', '침수', '범람', '洪水', '浸水', '氾濫', 'flood'], 'banjir'],
-    [['태풍', '台風', 'typhoon', 'hurricane'], 'topan'],
-    [['토네이도', '竜巻', 'tornado'], 'puting beliung'],
-    [['강풍', '돌풍', '暴風', '強風', 'strong wind', 'gale'], 'angin kencang'],
-    [['대설', '폭설', '大雪', '暴風雪', 'blizzard', 'heavy snow'], 'salju lebat'],
-    [['한파', '寒波', 'cold wave'], 'gelombang dingin'],
-    [['폭염', '猛暑', '熱中症', 'heat wave', 'heatwave'], 'gelombang panas'],
-    [['지진', '地震', 'earthquake'], 'gempa bumi'],
-    [['쓰나미', '해일', '津波', 'tsunami'], 'tsunami'],
-    [['산불', '화재', '火災', '山火事', 'wildfire'], 'kebakaran'],
-    [['산사태', '토사', '土砂災害', 'landslide'], 'tanah longsor'],
-    [['실종', '앰버', '行方不明', 'amber alert', 'missing child'], 'orang hilang'],
-    [['미세먼지', '황사', '黄砂', 'fine dust'], 'debu halus'],
-    [['감염병', '전염병', '感染症', 'infectious'], 'wabah penyakit'],
-    [['정전', '停電', 'power outage', 'blackout'], 'pemadaman listrik'],
-    [['단수', '断水'], 'air mati'],
-    [['가스누출', '가스 누출', 'ガス漏れ', 'gas leak'], 'kebocoran gas'],
-    [['붕괴', '倒壊', 'collapse'], 'bangunan runtuh'],
-    [['폭발', '爆発', 'explosion'], 'ledakan'],
-    [['공습', '민방위', '空襲', 'air raid'], 'serangan udara / pertahanan sipil'],
-    [['테러', 'テロ', 'terror'], 'teror'],
-    [['경보', '警報', 'warning'], 'peringatan serius'],
-    [['주의보', '注意報', 'advisory'], 'peringatan cuaca']
-  ];
-  var ALERT_ACTIONS = [
-    [['대피소', '避難所', 'shelter'], 'menuju tempat evakuasi yang ditentukan'],
-    [['대피', '避難', 'evacuat'], 'evakuasi ke tempat aman'],
-    [['높은 곳', '고지대', '高い所', '高台', 'higher ground'], 'naik ke tempat yang lebih tinggi'],
-    [['실내', '屋内', 'indoors'], 'berlindung di dalam ruangan'],
-    [['외출 자제', '외출을 자제', '외출하지', '外出を控え', 'stay home'], 'jangan keluar rumah bila tidak perlu'],
-    [['하천', '계곡', '川に近づ', '河川'], 'jangan mendekati sungai dan lembah'],
-    [['저지대', '低地'], 'jauhi daerah rendah yang rawan banjir'],
-    [['운전 자제', '운전을 자제', 'do not drive'], 'jangan berkendara'],
-    [['창문을 닫', '창문 닫', '窓を閉め'], 'tutup jendela rapat-rapat'],
-    [['가스 차단', '가스밸브', 'ガスの元栓'], 'matikan/tutup gas'],
-    [['전원 차단', '차단기'], 'matikan listrik dari panel'],
-    [['대중교통', '公共交通'], 'gunakan transportasi umum'],
-    [['주의하시기', '유의하시기', '주의해', 'ご注意', '注意して', 'be careful', 'caution'],
-      'berhati-hati dan pantau info resmi setempat'],
-    [['확인하시기', '확인해', 'ご確認', 'check'], 'periksa info resmi setempat']
-  ];
-  function detectAlertLang(text) {
-    var hangul = (text.match(/[\uac00-\ud7a3]/g) || []).length;
-    var kana = (text.match(/[\u3040-\u30ff]/g) || []).length;
-    var kanji = (text.match(/[\u4e00-\u9fff]/g) || []).length;
-    if (kana > 0) return 'ja';
-    if (hangul > 0) return 'ko';
-    if (kanji > 0) return 'ja';
-    if (/\b(peringatan|banjir|gempa|evakuasi|kebakaran|hujan lebat|warga)\b/i.test(text) &&
-        !/\b(warning|alert|evacuate|flood|earthquake)\b/i.test(text)) return 'id';
-    return 'en';
-  }
-  function alertMatches(text, table) {
-    var lower = text.toLowerCase(), found = [];
-    table.forEach(function (row) {
-      for (var i = 0; i < row[0].length; i++) {
-        if (lower.indexOf(row[0][i].toLowerCase()) >= 0) {
-          if (found.indexOf(row[1]) < 0) found.push(row[1]);
-          break;
-        }
-      }
-    });
-    return found;
-  }
-  function extractAlertInti(text) {
-    var hazards = alertMatches(text, ALERT_HAZARDS);
-    /* Buang label umum bila bahaya spesifik sudah ketemu. */
-    if (hazards.length > 1) {
-      hazards = hazards.filter(function (h) {
-        return h !== 'peringatan serius' && h !== 'peringatan cuaca';
-      });
-    }
-    var places = [];
-    var sender = text.match(/^\s*[\[【]([^\]】]{2,30})[\]】]/);
-    if (sender) places.push(sender[1].trim());
-    /* Akhiran wilayah harus diikuti partikel/spasi/tanda baca agar kata
-       seperti 대피하시기 (silakan evakuasi) tidak tertangkap sebagai tempat. */
-    var placeRe = /[\uac00-\ud7a3]{2,}(?:읍|면|동|리|구|시|군)(?=[\s,.\]】은는이가을를에의로도에서]|$)|[\u4e00-\u9fff\u3040-\u30ff]{2,}(?:市|区|町|村|県|府|都)(?=[\s,、。】にのはがで内]|$)/g;
-    var m;
-    while ((m = placeRe.exec(text)) !== null && places.length < 5) {
-      if (places.indexOf(m[0]) < 0) places.push(m[0]);
-    }
-    var times = [];
-    [['오늘', 'hari ini'], ['내일', 'besok'], ['모레', 'lusa'], ['새벽', 'dini hari'],
-     ['오전', 'pagi'], ['오후', 'sore'], ['밤', 'malam'], ['지금', 'sekarang'],
-     ['今日', 'hari ini'], ['明日', 'besok'], ['今夜', 'malam ini'], ['現在', 'sekarang'],
-     ['today', 'hari ini'], ['tomorrow', 'besok'], ['tonight', 'malam ini']]
-      .forEach(function (pair) {
-        if (text.toLowerCase().indexOf(pair[0].toLowerCase()) >= 0 &&
-            times.indexOf(pair[1]) < 0) times.push(pair[1]);
-      });
-    var clock = text.match(/\d{1,2}:\d{2}(?:\s*[AP]M)?|\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}\s*時(?:\s*\d{1,2}\s*分)?/g);
-    if (clock) clock.slice(0, 3).forEach(function (c) {
-      if (times.indexOf(c) < 0) times.push(c.replace(/\s+/g, ''));
-    });
-    var actions = alertMatches(text, ALERT_ACTIONS);
-    return [
-      'Bahaya apa: ' + (hazards.length ? hazards.join(', ')
-        : 'peringatan darurat (jenis bahaya tidak dikenali dari kata kunci — baca terjemahan penuh di bawah)'),
-      'Di mana: ' + (places.length ? places.join(', ')
-        : 'tidak disebut jelas di teks — anggap berlaku untuk wilayahmu saat ini'),
-      'Kapan: ' + (times.length ? times.join(', ') : 'tidak disebut jelas di teks'),
-      'Harus apa: ' + (actions.length ? actions.join('; ')
-        : 'ikuti arahan resmi di teks dan pantau info pemerintah setempat')
-    ];
-  }
-  function chunkAlertText(text) {
-    var parts = [], buf = '';
-    text.split(/\n+/).forEach(function (para) {
-      para.replace(/([.!?。])\s+/g, '$1\n').split('\n').forEach(function (sent) {
-        if ((buf + ' ' + sent).length > 380 && buf) { parts.push(buf.trim()); buf = sent; }
-        else buf = buf ? buf + ' ' + sent : sent;
-        while (buf.length > 380) { parts.push(buf.slice(0, 380)); buf = buf.slice(380); }
-      });
-      if (buf) { parts.push(buf.trim()); buf = ''; }
-    });
-    return parts.filter(Boolean).slice(0, 8);
-  }
-  function translateAlertPaste() {
-    var text = String(els['paste-alert-input'].value || '').trim();
-    var btn = els['paste-alert-btn'];
-    if (!text) {
-      els['paste-alert-status'].textContent =
-        'Kotaknya masih kosong. Salin teks peringatan dari aplikasi Pesan, lalu tempel di sini.';
-      els['paste-alert-input'].focus();
-      return;
-    }
-    var lang = detectAlertLang(text);
-    /* Intinya diekstrak lokal, tampil apa pun hasil terjemahan mesinnya. */
-    els['paste-alert-inti'].innerHTML = extractAlertInti(text).map(function (line) {
-      return '<li>' + esc(line) + '</li>';
-    }).join('');
-    els['paste-alert-result'].hidden = false;
-    if (lang === 'id') {
-      els['paste-alert-translated'].textContent = text;
-      els['paste-alert-note'].textContent = 'Teksnya sudah Bahasa Indonesia, tidak diterjemahkan.';
-      els['paste-alert-status'].textContent = 'Selesai. Intinya di atas, teks penuh di bawah.';
-      return;
-    }
-    btn.disabled = true;
-    btn.textContent = 'Menerjemahkan…';
-    els['paste-alert-status'].textContent = 'Menerjemahkan…';
-    els['paste-alert-translated'].textContent = '';
-    els['paste-alert-note'].textContent = '';
-    var providers = [];
-    chunkAlertText(text).reduce(function (chain, part) {
-      return chain.then(function (acc) {
-        return translateText(part, {}, lang, { noStore: true }).then(function (out) {
-          if (providers.indexOf(out.provider) < 0) providers.push(out.provider);
-          acc.push(out.text); return acc;
-        });
-      });
-    }, Promise.resolve([])).then(function (acc) {
-      els['paste-alert-translated'].textContent = acc.join('\n');
-      els['paste-alert-note'].textContent =
-        'Terjemahan mesin ' + providers.join(', ') +
-        '. Teks tempelanmu tidak disimpan aplikasi. Bila ada yang janggal, percayai teks aslinya.';
-      els['paste-alert-status'].textContent = 'Selesai. Intinya di atas, terjemahan penuh di bawah.';
-    }).catch(function () {
-      els['paste-alert-translated'].textContent = text;
-      els['paste-alert-note'].textContent =
-        'Terjemahan mesin gagal (semua penyedia tidak menjawab) — yang tampil teks aslinya. ' +
-        'Intinya di atas tetap diekstrak dari kata kunci di teks itu.';
-      els['paste-alert-status'].textContent = 'Terjemahan gagal, intinya tetap tampil di atas.';
-    }).then(function () {
-      btn.disabled = false;
-      btn.textContent = 'Terjemahkan';
-    });
-  }
-  function clearAlertPaste() {
-    els['paste-alert-input'].value = '';
-    els['paste-alert-result'].hidden = true;
-    els['paste-alert-inti'].innerHTML = '';
-    els['paste-alert-translated'].textContent = '';
-    els['paste-alert-note'].textContent = '';
-    els['paste-alert-status'].textContent = '';
-    els['paste-alert-input'].focus();
-  }
   function updateNotifyBtn() {
     var btn = els['notify-btn'];
     var label = btn.querySelector('span') || btn;
@@ -1871,11 +1716,43 @@
       : 'Belum ada berita yang tampil · percobaan terakhir ' + attemptWhen +
         (state.lastAttemptFailed ? ' (gagal, coba muat ulang)' : '');
     renderSourceLog();
+    renderDiag();
     updateShelfCounter();
     els['net-badge'].textContent = navigator.onLine ? (state.fromCache ? 'Cache lokal' : 'Online') : 'Offline — cache lokal';
     els['net-badge'].className = 'badge meta-pill' + (navigator.onLine ? '' : ' offline');
   }
 
+  /* Diagnosis ringkas yang selalu terlihat bila ada feed gagal, agar
+     vonis lapangan berikutnya terbaca dari screenshot tanpa membuka
+     panel sumber: mode APK/Web, origin, dan alasan gagal per jalur
+     (maksimal tiga jalur berbeda, dipotong pendek). */
+  function renderDiag() {
+    var el = els['diag-status'];
+    if (!el) return;
+    var log = state.feedLog || [];
+    var failed = log.filter(function (e) { return !e.ok && !e.stale; });
+    if (!failed.length || state.attempting ||
+        (state.items.length && failed.length <= log.length / 2)) {
+      el.hidden = true; el.textContent = ''; return;
+    }
+    var seen = {}, parts = [];
+    failed.forEach(function (e) {
+      String(e.error || '').split('; ').forEach(function (seg) {
+        var m = seg.match(/^(.+?) gagal \((.*)\)$/);
+        var name = m ? m[1] : 'jalur';
+        if (seen[name] || parts.length >= 3) return;
+        seen[name] = true;
+        var why = m ? m[2] : seg;
+        if (why.length > 90) why = why.slice(0, 90) + '…';
+        parts.push(name + ': ' + why);
+      });
+    });
+    el.hidden = false;
+    el.textContent = 'Diagnosis v' + APP_VERSION + ' · ' +
+      (IS_APK ? 'APK native' : 'Web') + ' · origin ' +
+      (location.hostname || 'file') + ' · ' + failed.length + '/' + log.length +
+      ' feed gagal' + (parts.length ? ' — ' + parts.join(' · ') : '');
+  }
   function renderSourceLog() {
     var log = state.feedLog || [];
     if (!log.length) {
@@ -1921,7 +1798,17 @@
     try {
       var c = JSON.parse(lsGet(CACHE_KEY, OLD_KEYS.cache) || 'null');
       if (c && Array.isArray(c.items) && c.items.length) {
-        if (c.signature && c.signature !== cacheSignature()) return false;
+        if (c.signature && c.signature !== cacheSignature()) {
+          /* Beda wilayah persis tetapi negara sama (mis. mode lokasi
+             Geumwang vs manual Daeso, sama-sama Korea): cache tetap
+             tampil saat pengambilan gagal, berlabel cache HP, daripada
+             layar kosong. Beda negara tetap ditolak. */
+          var sigCountry = function (sig) {
+            var parts = String(sig || '').split('|');
+            return parts[0] === 'lokasi' ? parts[1] : 'KR';
+          };
+          if (sigCountry(c.signature) !== sigCountry(cacheSignature())) return false;
+        }
         var oldRegion = { daeso: 'wilayah1', eumseong: 'wilayah2', geumwang: 'wilayah3' };
         c.items.forEach(function (it) {
           if (oldRegion[it.region]) it.region = oldRegion[it.region];
@@ -2135,6 +2022,8 @@
           saveSettings();
           clearNewsForModeSwitch();
           if (els['app-version']) els['app-version'].textContent = 'Teman Saenghwal v' + APP_VERSION;
+          if (els['version-pill']) els['version-pill'].textContent =
+            'v' + APP_VERSION + (IS_APK ? ' · APK' : ' · Web');
   applySettingsToUi();
           tickClock();
           refresh(true);
@@ -2168,6 +2057,12 @@
   /* ---------- Pengaturan wilayah: UI dan geocoding ---------- */
   function applySettingsToUi() {
     var regions = activeRegions(), p = activeProfile();
+    /* Penanda versi terlihat di hero, bukan hanya kaki halaman:
+       vonis lapangan harus membuktikan APK/web versi berapa yang jalan. */
+    if (els['version-pill']) els['version-pill'].textContent =
+      'v' + APP_VERSION + (IS_APK ? ' · APK' : ' · Web');
+    if (els['app-version']) els['app-version'].textContent =
+      'Teman Saenghwal v' + APP_VERSION;
     /* Judul wilayah mengikuti lokasi aktif, bukan tulisan tetap:
        mode lokasi = kota GPS, mode manual = wilayah pertama. */
     var placeLabel = regions[0].label;
@@ -2392,11 +2287,6 @@
   if (els['dock-settings']) els['dock-settings'].addEventListener('click', openSettingsPanel);
   if (els['dock-refresh']) els['dock-refresh'].addEventListener('click', function () { refresh(true); });
   if (els['dock-locate']) els['dock-locate'].addEventListener('click', useMyLocation);
-  if (els['dock-alert']) els['dock-alert'].addEventListener('click', function () {
-    var box = document.querySelector('.paste-alert');
-    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(function () { els['paste-alert-input'].focus({ preventScroll: true }); }, 420);
-  });
   /* Panel pengaturan yang dibuka/ditutup manual lewat summary ikut
      tumpukan history, agar tombol kembali menutupnya, bukan keluar. */
   if (els['settings-panel']) {
@@ -2433,8 +2323,6 @@
   els['weather-search-btn'].addEventListener('click', searchWeatherPlace);
   els['settings-save'].addEventListener('click', saveSettingsFromForm);
   els['settings-reset'].addEventListener('click', resetSettings);
-  els['paste-alert-btn'].addEventListener('click', translateAlertPaste);
-  els['paste-alert-clear'].addEventListener('click', clearAlertPaste);
   els['locate-btn'].addEventListener('click', useMyLocation);
   els['manual-btn'].addEventListener('click', useManualMode);
   els['notify-btn'].addEventListener('click', function () {
@@ -2479,8 +2367,6 @@
     activeProfile: activeProfile, activeRegions: activeRegions,
     useMyLocation: useMyLocation, useManualMode: useManualMode,
     reverseGeocode: reverseGeocode, alertItems: alertItems,
-    translateAlertPaste: translateAlertPaste, extractAlertInti: extractAlertInti,
-    detectAlertLang: detectAlertLang,
     openReader: openReader, closeReader: closeReader,
     openSettingsPanel: openSettingsPanel, closeSettingsPanel: closeSettingsPanel,
     setRegion: setRegion, scrollShelf: scrollShelf,

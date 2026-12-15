@@ -34,6 +34,7 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,6 +45,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Teman Saenghwal — WebView wrapper.
@@ -70,6 +72,10 @@ import java.util.Map;
  * kunci; endpoint itu tidak mengirim header CORS sehingga browser
  * web tidak bisa memanggilnya langsung, APK bisa). Endpoint proksi
  * tetap daftar putih ketat, bukan proksi umum.
+ * v3.3: restoreState dibuang (halaman file:// lama sesudah update
+ * membuat jalur native tidak pernah dicoba), badan respons dibaca
+ * tuntas termasuk gzip, kotak tempel peringatan dibuang atas
+ * permintaan Wahyu (zona peringatan dari berita tetap ada).
  * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
@@ -117,7 +123,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.3");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
@@ -223,11 +229,15 @@ public class MainActivity extends Activity {
         });
 
         applyBarColors(true);
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            webView.loadUrl(BASE_URL);
-        }
+        /* v3.3: JANGAN restoreState. Sesudah update APK, savedInstanceState
+           bisa memulihkan halaman lama file:///android_asset/index.html:
+           asetnya baru tetapi origin file:// membuat deteksi APK di JS
+           gagal dan jalur native /proxy tidak pernah dicoba, sehingga
+           berita kosong padahal web bisa (vonis lapangan 10.04).
+           Keadaan aplikasi tersimpan di localStorage, bukan riwayat
+           WebView, jadi selalu mulai dari origin appassets yang benar. */
+        webView.clearCache(true);
+        webView.loadUrl(BASE_URL);
     }
 
 
@@ -303,13 +313,33 @@ public class MainActivity extends Activity {
      * Dipanggil dari thread latar WebView, jadi jaringan di sini aman.
      * Kegagalan dijawab 502 cepat agar JS lanjut ke proksi cadangan.
      */
+    /** Baca badan respons tuntas (maks 3 MB), buka gzip bila perlu.
+     *  Stream jaringan mentah tidak diserahkan ke WebView: koneksi bisa
+     *  terputus di tengah dan fetch JS gagal tanpa alasan terbaca. */
+    private byte[] readBody(HttpURLConnection conn) throws IOException {
+        InputStream in = conn.getInputStream();
+        String enc = conn.getContentEncoding();
+        if (enc != null && enc.toLowerCase().contains("gzip")) {
+            in = new GZIPInputStream(in);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            if (out.size() > 3 * 1024 * 1024) throw new IOException("respons terlalu besar");
+        }
+        in.close();
+        return out.toByteArray();
+    }
+
     private WebResourceResponse fetchNewsNative(String rawUrl) {
         if (!isAllowedProxyUrl(rawUrl)) return textResponse(502, "URL tidak diizinkan");
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(rawUrl).openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(10000);
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(9000);
             conn.setInstanceFollowRedirects(true);
             conn.setRequestProperty("User-Agent",
                     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
@@ -317,14 +347,18 @@ public class MainActivity extends Activity {
             conn.setRequestProperty("Accept",
                     "application/rss+xml, application/xml, text/xml, text/html, */*");
             conn.setRequestProperty("Accept-Language", "ko-KR,ko;q=0.9,id;q=0.8");
+            conn.setRequestProperty("Accept-Encoding", "gzip");
+            conn.setRequestProperty("Referer", rawUrl.contains("naver.com")
+                    ? "https://m.search.naver.com/" : "https://news.google.com/");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 return textResponse(502, "Sumber menjawab HTTP " + code);
             }
+            byte[] body = readBody(conn);
+            if (body.length == 0) return textResponse(502, "Sumber menjawab kosong");
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
-            // Stream diserahkan ke WebView; koneksi ditutup saat stream habis
-            // dibaca WebView. Jangan disconnect di sini.
+            headers.put("Content-Length", String.valueOf(body.length));
             String contentType = conn.getContentType();
             if (contentType == null || contentType.isEmpty()) {
                 contentType = rawUrl.contains("naver.com")
@@ -334,10 +368,12 @@ public class MainActivity extends Activity {
                 if (semi > 0) contentType = contentType.substring(0, semi).trim();
             }
             return new WebResourceResponse(contentType, "UTF-8",
-                    200, "OK", headers, conn.getInputStream());
+                    200, "OK", headers, new ByteArrayInputStream(body));
         } catch (Exception e) {
+            return textResponse(502, "Gagal mengambil berita: "
+                    + e.getClass().getSimpleName() + " " + e.getMessage());
+        } finally {
             if (conn != null) conn.disconnect();
-            return textResponse(502, "Gagal mengambil berita: " + e.getMessage());
         }
     }
 
@@ -385,13 +421,17 @@ public class MainActivity extends Activity {
             if (code < 200 || code >= 300) {
                 return textResponse(502, "Papago menjawab HTTP " + code);
             }
+            byte[] respBody = readBody(conn);
             Map<String, String> headers = new HashMap<>();
             headers.put("Cache-Control", "no-store");
+            headers.put("Content-Length", String.valueOf(respBody.length));
             return new WebResourceResponse("application/json", "UTF-8",
-                    200, "OK", headers, conn.getInputStream());
+                    200, "OK", headers, new ByteArrayInputStream(respBody));
         } catch (Exception e) {
+            return textResponse(502, "Gagal mengambil Papago: "
+                    + e.getClass().getSimpleName() + " " + e.getMessage());
+        } finally {
             if (conn != null) conn.disconnect();
-            return textResponse(502, "Gagal mengambil Papago: " + e.getMessage());
         }
     }
 

@@ -82,13 +82,10 @@ for element_id in ["locate-btn", "manual-btn", "notify-btn", "location-status",
                    "alert-zone", "hero-sub"]:
     if f'id="{element_id}"' not in html:
         problems.append(f"mode lokasi/peringatan hilang: {element_id}")
-for element_id in ["paste-alert-input", "paste-alert-btn", "paste-alert-clear",
-                   "paste-alert-status", "paste-alert-result", "paste-alert-inti",
-                   "paste-alert-translated", "paste-alert-note"]:
-    if f'id="{element_id}"' not in html:
-        problems.append(f"kotak tempel peringatan hilang: {element_id}")
-if "Terjemahkan peringatan darurat" not in html:
-    problems.append("judul kotak tempel peringatan tidak ada di index.html")
+# v3.3 atas permintaan Wahyu: kotak tempel peringatan dibuang seluruhnya.
+for forbidden in ["paste-alert", "Terjemahkan peringatan darurat", "dock-alert"]:
+    if forbidden in html or forbidden in app:
+        problems.append(f"kotak tempel peringatan masih ada: {forbidden}")
 if 'data-cat="darurat"' not in html:
     problems.append("chip kategori Peringatan darurat hilang")
 for cat in ["visa", "pmi"]:
@@ -104,22 +101,23 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "libretranslate.de", "openReader", "APP_VERSION = '3.2'",
+               "libretranslate.de", "openReader", "APP_VERSION = '3.3'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
                "緊急速報", "警報", "地震", "津波",
                "JP:ja", "Cell Broadcast",
                "Notification.requestPermission", "loadArticleInti", "extractArticle",
-               "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
+               "HAS_BRIDGE", "IS_APK_ORIGIN", "renderDiag", "diag-status",
+               "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.2" not in html:
-    problems.append("versi v3.2 tidak tampil di index.html")
+if "v3.3" not in html:
+    problems.append("versi v3.3 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v14" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v14")
+if "teman-saenghwal-v15" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v15")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -152,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.2' not in html or 'app.js?v=3.2' not in html:
-    problems.append("aset inti belum berversi ?v=3.2 di index.html")
+if 'style.css?v=3.3' not in html or 'app.js?v=3.3' not in html:
+    problems.append("aset inti belum berversi ?v=3.3 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -162,7 +160,7 @@ if "controllerchange" not in app:
 # dock bawah), carousel kartu apple-shelf ala Apple, background ambience
 # Sailfish gelap. Pulley dan geser-halaman Sailfish wajib sudah dibuang.
 for element_id in ["shelf-counter", "shelf-prev", "shelf-next",
-                   "dock-refresh", "dock-locate", "dock-alert", "dock-settings",
+                   "dock-refresh", "dock-locate", "dock-settings",
                    "settings-open-btn"]:
     if f'id="{element_id}"' not in html:
         problems.append(f"UI gabungan v3.0 hilang: {element_id}")
@@ -226,11 +224,11 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="7"' not in manifest_xml or 'android:versionName="3.2"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 7 / versionName 3.2")
+if 'android:versionCode="8"' not in manifest_xml or 'android:versionName="3.3"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 8 / versionName 3.3")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 7" not in build_sh or "Teman-Saenghwal-v3.2.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.2/versionCode 7")
+if "--version-code 8" not in build_sh or "Teman-Saenghwal-v3.3.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.3/versionCode 8")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
@@ -272,6 +270,15 @@ for marker in ["fetchPapagoNative", "isAllowedPapagoLang",
         problems.append(f"penanda v3.2 hilang di MainActivity: {marker}")
 if "Papago" not in html or "Naver News" not in html:
     problems.append("panel sumber belum menyebut Papago dan Naver News")
+
+# v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
+if "webView.restoreState" in main_java:
+    problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.3"]:
+    if marker not in main_java:
+        problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
+if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
+    problems.append("penanda versi hero/diagnosis v3.3 hilang di index.html")
 
 node = shutil.which("node")
 if node:

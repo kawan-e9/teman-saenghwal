@@ -26,6 +26,21 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.3 — perbaikan berita kosong di APK + kotak tempel dibuang
+
+Vonis lapangan 15 Des 2026 pukul 10.04: sesudah v3.1/v3.2 berita di APK
+tetap kosong. Akar paling mungkin: WebView memulihkan halaman lama
+`file:///android_asset/index.html` dari savedInstanceState APK sebelumnya,
+sehingga origin `file://` membuat deteksi APK gagal dan jalur native
+`/proxy` tidak pernah dicoba. v3.3 membuang `restoreState` (selalu mulai
+dari origin appassets), app.js menyembuhkan diri bila bridge Android ada
+tetapi origin bukan appassets, badan respons native dibaca tuntas termasuk
+gzip, jalur native dicoba dua kali, penanda versi tampil di hero
+("v3.3 · APK"), dan diagnosis kegagalan per jalur tampil ringkas di bawah
+status agar terbaca dari screenshot. Atas permintaan Wahyu, kotak
+"Terjemahkan peringatan darurat" dan tombol Peringatan di dock dibuang
+seluruhnya; zona peringatan darurat dari berita tetap ada.
+
 ## Sumber data (semua tanpa kunci API)
 
 - **Berita:** Google News RSS edisi mengikuti negara aktif — Korea
@@ -91,14 +106,6 @@ keselamatan/sipil/peringatan darurat memakai nama induk.
   berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan
   pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya
   merangkum dan menerjemahkan beritanya.
-- **Kotak tempel peringatan darurat:** dekat zona peringatan ada kotak
-  "Terjemahkan peringatan darurat". Peringatan 재난문자 yang sudah masuk
-  HP tidak bisa dibaca aplikasi web, jadi teksnya disalin dari aplikasi
-  Pesan dan ditempel di sini: terjemahan Indonesia penuh memakai rantai
-  terjemahan yang sama, plus "Intinya" (bahaya apa, di mana, kapan, harus
-  apa) yang diekstrak lokal dari kata kunci Korea/Jepang/Inggris dan tetap
-  tampil walau terjemahan mesin gagal. Teks tempelan tidak disimpan
-  aplikasi (tidak masuk cache terjemahan).
 - **Cuaca:** Open-Meteo untuk koordinat wilayah aktif (GPS di mode lokasi,
   wilayah pertama di mode manual), tanpa kunci, CORS terbuka, zona waktu
   mengikuti lokasi (`timezone=auto`), dengan atribusi di kartu cuaca.
