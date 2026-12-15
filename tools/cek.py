@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '3.7'",
+               "openReader", "APP_VERSION = '3.8'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.7" not in html:
-    problems.append("versi v3.7 tidak tampil di index.html")
+if "v3.8" not in html:
+    problems.append("versi v3.8 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v19" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v19")
+if "teman-saenghwal-v20" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v20")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.7' not in html or 'app.js?v=3.7' not in html:
-    problems.append("aset inti belum berversi ?v=3.7 di index.html")
+if 'style.css?v=3.8' not in html or 'app.js?v=3.8' not in html:
+    problems.append("aset inti belum berversi ?v=3.8 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -224,17 +224,18 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="12"' not in manifest_xml or 'android:versionName="3.7"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 12 / versionName 3.7")
+if 'android:versionCode="13"' not in manifest_xml or 'android:versionName="3.8"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 13 / versionName 3.8")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 12" not in build_sh or "Teman-Saenghwal-v3.7.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.7/versionCode 12")
+if "--version-code 13" not in build_sh or "Teman-Saenghwal-v3.8.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.8/versionCode 13")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
         problems.append(f"penanda v3.1 hilang di app.js: {marker}")
-for marker in ["scroll-padding-inline:2px", ".tabs::after", ".chips::after",
-               "scroll-padding-bottom", "132px", "float:left;width:100%",
+for marker in ["scroll-padding-inline:2px", "grid-template-columns:repeat(4,1fr)",
+               "grid-template-columns:repeat(5,1fr)",
+               "scroll-padding-bottom", "104px", "float:left;width:100%",
                ".action-row.single"]:
     if marker not in css_text:
         problems.append(f"penanda perbaikan UI v3.1 hilang di style.css: {marker}")
@@ -274,7 +275,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.7"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.8"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -299,7 +300,7 @@ if problems:
 # v3.4: akar bug "1/3 feed gagal tetapi daftar kosong" — lemparan sinkron
 # masa dingin rss2json membunuh penjadwal dan membuang hasil parsial.
 for marker in ["corsproxy.link", "Promise.reject(new Error('HTTP 429 (masa dingin)'))",
-               "gotPartial", "onProgress", "listEmpty"]:
+               "gotPartial", "onProgress", "state.items.length"]:
     if marker not in app:
         problems.append(f"penanda v3.4 hilang di app.js: {marker}")
 if "throw new Error('HTTP 429 (masa dingin)')" in app:
@@ -364,6 +365,26 @@ for marker in ["fetchGoogleUrlNative", "decodeHtmlBytes", "jsRedirectTarget",
         problems.append(f"penanda v3.7 hilang di MainActivity: {marker}")
 if 'if (!"https".equals(u.getProtocol())) return false;' in main_java:
     problems.append("artikel native masih menolak HTTP; media lokal Korea hanya HTTP")
+# v3.8: kategori cuaca/PMI tidak kosong, diagnosis jujur, (EPS)
+# tunggal, filter grid + jumlah, daftar ringkas, spasi rapat.
+for marker in ["cat: 'cuaca'", "cat: 'darurat'", "p.weather", "인니 노동자",
+               "주한 인니", "koreanRemittance",
+               "Cadangkan sampai 10 teratas per kategori", "shortErrorText",
+               "state.attempting || state.items.length || !failed.length",
+               r"(\([^()]{1,24}\))\s*\1", "renderCompact",
+               "renderFilterCounts", "data-compact-idx", "filter-count"]:
+    if marker not in app:
+        problems.append(f"penanda v3.8 hilang di app.js: {marker}")
+for marker in ['id="compact-list"', 'id="compact-count"', "Daftar ringkas",
+               'class="filter-count"', 'aria-label="PMI di Korea"']:
+    if marker not in html:
+        problems.append(f"penanda v3.8 hilang di index.html: {marker}")
+for marker in [".compact-row", ".filter-count", "min-height:48px",
+               "padding:10px 12px calc(104px"]:
+    if marker not in css:
+        problems.append(f"penanda v3.8 hilang di style.css: {marker}")
+if "overflow-x:auto;scrollbar-width:none" in css:
+    problems.append("filter masih baris geser horizontal; v3.8 grid membungkus")
 if problems:
     print("TIDAK LOLOS:")
     for p in problems:

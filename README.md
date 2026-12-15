@@ -26,6 +26,45 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.8 — kategori tidak kosong, diagnosis jujur, filter grid, daftar ringkas, spasi rapat
+
+Vonis lapangan v3.7: chip Cuaca & peringatan dan PMI di Korea tampil
+0 berita padahal diagnosis menyebut 14 feed berhasil dan 100 berita
+terambil, kotak diagnosis merah tampil padahal berita banyak, judul
+Visa dobel "(EPS) (EPS)", filter harus digeser jauh dan kepotong,
+100 kartu geser satu-satu melelahkan, dan jarak kosong terlalu jauh.
+
+- **Akar kategori kosong:** tidak ada feed cuaca khusus (berita cuaca
+  menumpang feed sipil, kalah prioritas darurat, lalu terpotong batas
+  100 kartu terbaru yang didominasi berita lokal hari ini); berita
+  PMI lebih jarang/lebih lama (media Indonesia 10-12 Des) ikut
+  terpotong batas yang sama, dan saringan PMI Korea menolak judul
+  singkatan 인니/주한. Sekarang ada feed cuaca khusus berlabel
+  kategori eksplisit (wilayah induk + wilayah luas, Google + Naver),
+  peringatan cuaca masuk kategori Cuaca (zona peringatan tetap
+  menampilkannya lewat isAlert), kueri/saringan PMI diperluas
+  (인니 노동자, 주한 인니, remitansi), dan batas 100 mencadangkan
+  sampai 10 tempat per kategori sebelum mengisi yang terbaru.
+- **Diagnosis:** hanya tampil bila daftar kosong total karena feed
+  gagal, bukan saat saringan kosong atau berita banyak. Alasan
+  gagal diringkas tanpa HTML mentah halaman blokir proksi.
+- **(EPS) dobel:** kamus istilah mengonsumsi "(EPS)" yang sudah
+  ditulis Papago dan meruntuhkan kurung ganda yang sama, termasuk
+  dari cache lama.
+- **Filter:** tab wilayah dan chip kategori jadi grid membungkus
+  (4 dan 5 kolom, semua terlihat tanpa geser), label pendek, jumlah
+  berita per filter ditampilkan, target sentuh tetap >=48px.
+- **Daftar ringkas:** carousel kartu Apple tetap, di bawahnya daftar
+  vertikal semua berita hasil saringan (nomor, judul, kategori,
+  wilayah, waktu, sumber) yang diketuk membuka lembar baca.
+- **Spasi rapat:** padding/margin hero, kartu cuaca, tombol mode,
+  tab, chip, kartu berita, pengaturan, dan dock dirapatkan; target
+  sentuh besar untuk sarung tangan dipertahankan.
+
+Versi 3.8, cache service worker `teman-saenghwal-v20`, aset
+`?v=3.8`, APK versionCode 13 (build-apk.sh diperbarui, APK
+dibangun agen utama).
+
 ## v3.7 — isi artikel tautan Google News benar-benar terambil
 
 Vonis lapangan APK v3.6: lembar baca artikel 음성타임즈 via Google

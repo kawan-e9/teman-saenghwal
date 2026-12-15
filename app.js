@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.7 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.8 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.7';
+  var APP_VERSION = '3.8';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -135,18 +135,21 @@
     KR: { lang: 'ko', langLabel: 'Bahasa Korea', hl: 'ko', gl: 'KR', ceid: 'KR:ko',
       tz: 'Asia/Seoul', tzLabel: 'KST', countryLabel: 'Korea Selatan',
       safety: '(화재 OR 소방 OR 사고)',
+      weather: '(날씨 OR 기상특보 OR 한파 OR 대설 OR 호우 OR 강풍 OR 미세먼지 OR 주의보 OR 경보 OR 기온 OR 안개 OR 빙판)',
       civil: '(행사 OR 축제 OR 군청 OR 시청 OR 도로 OR 버스 OR 날씨)',
       alert: '(재난문자 OR 긴급재난 OR 호우경보 OR 대설 OR 지진 OR 실종 OR 앰버 OR 산불)',
       alertTerms: ['재난문자', '긴급재난', '호우경보', '대설', '지진', '실종', '앰버', '산불', '긴급'] },
     JP: { lang: 'ja', langLabel: 'Bahasa Jepang', hl: 'ja', gl: 'JP', ceid: 'JP:ja',
       tz: 'Asia/Tokyo', tzLabel: 'JST', countryLabel: 'Jepang',
       safety: '(火災 OR 消防 OR 事故)',
+      weather: '(天気 OR 気象 OR 寒波 OR 大雪 OR 大雨 OR 強風 OR 警報 OR 注意報 OR 気温 OR 霧)',
       civil: '(イベント OR 祭り OR 市役所 OR 区役所 OR 道路 OR バス OR 天気)',
       alert: '(緊急速報 OR 警報 OR 地震 OR 津波 OR 行方不明 OR 大雨 OR 洪水 OR 台風)',
       alertTerms: ['緊急速報', '警報', '地震', '津波', '行方不明', '大雨', '洪水', '台風', '緊急'] },
     ID: { lang: 'id', langLabel: 'Bahasa Indonesia', hl: 'id', gl: 'ID', ceid: 'ID:id',
       tz: 'Asia/Jakarta', tzLabel: 'WIB', countryLabel: 'Indonesia',
       safety: '(kebakaran OR kecelakaan OR pemadam)',
+      weather: '(cuaca OR "peringatan dini" OR "hujan lebat" OR "angin kencang" OR banjir)',
       civil: '(acara OR festival OR pemda OR jalan OR bus OR cuaca)',
       alert: '(peringatan dini OR gempa OR banjir OR tsunami OR orang hilang OR evakuasi)',
       alertTerms: ['peringatan dini', 'gempa', 'banjir', 'tsunami', 'orang hilang', 'evakuasi', 'amber'] }
@@ -164,6 +167,7 @@
     return { lang: lang, langLabel: 'bahasa setempat (' + lang + ')', hl: lang, gl: cc,
       ceid: cc + ':' + lang, tz: deviceTz(), tzLabel: '', countryLabel: cc,
       safety: '(fire OR accident OR emergency)',
+      weather: '(weather OR "weather warning" OR storm OR "heavy rain" OR snow OR fog)',
       civil: '(event OR festival OR city hall OR road OR bus OR weather)',
       alert: '(emergency alert OR amber alert OR earthquake OR tsunami OR missing OR evacuation OR flood warning)',
       alertTerms: ['emergency alert', 'amber alert', 'earthquake', 'tsunami', 'missing', 'evacuation', 'flood warning'] };
@@ -240,13 +244,24 @@
     var r1 = regions[0], r2 = regions[1], r3 = regions[2];
     var googleFeeds = [
       { id: 'darurat', region: 'wilayah2', label: 'Peringatan darurat ' + r2.label, alertFeed: true,
-        priority: 0, query: r2.local + ' ' + p.alert + ' when:3d' },
+        cat: 'darurat', priority: 0, query: r2.local + ' ' + p.alert + ' when:3d' },
       { id: 'wilayah1', region: 'wilayah1', label: r1.label, priority: 1,
         query: regionQuery(r1) + ' when:7d' },
       { id: 'wilayah2', region: 'wilayah2', label: r2.label, priority: 2,
         query: regionQuery(r2) + ' when:3d' },
       { id: 'keselamatan', region: 'wilayah2', label: 'Keselamatan ' + r2.label, priority: 3,
         query: r2.local + ' ' + p.safety + ' when:7d' },
+      /* Feed cuaca khusus berlabel kategori eksplisit. Dulu tidak ada:
+         berita cuaca hanya menumpang feed sipil (날씨 satu dari tujuh
+         kata OR) lalu kalah prioritas dari darurat/keselamatan dan
+         terpotong batas 100 kartu, sehingga chip Cuaca & peringatan
+         tampil 0 padahal 100 berita terambil (screenshot v3.7).
+         Wilayah induk + wilayah luas: berita cuaca Korea sering
+         terbit per provinsi (mis. [날씨] 충청북도 …). */
+      { id: 'cuaca', region: 'wilayah2', label: 'Cuaca & peringatan ' + r2.label,
+        cat: 'cuaca', priority: 3.6,
+        query: '(' + r2.local + (r3.local && r3.local !== r2.local ? ' OR ' + r3.local : '') +
+          ') ' + p.weather + ' when:7d' },
       { id: 'wilayah3', region: 'wilayah3', label: r3.label, priority: 7,
         query: regionQuery(r3) + ' when:7d' },
       { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label, priority: 8,
@@ -261,7 +276,8 @@
         naverVariant(googleFeeds[1], 1.5), /* wilayah1 */
         naverVariant(googleFeeds[2], 2.5), /* wilayah2 */
         naverVariant(googleFeeds[3], 3.5), /* keselamatan */
-        naverVariant(googleFeeds[4], 7.5)  /* wilayah3 */
+        naverVariant(googleFeeds[4], 3.7), /* cuaca */
+        naverVariant(googleFeeds[5], 7.5)  /* wilayah3 */
       ];
     }
     return googleFeeds.concat(naverFeeds, NATIONAL_FEEDS);
@@ -283,7 +299,7 @@
     { id: 'pmi-ko', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
       cat: 'pmi', lang: 'ko', edition: EDITION_KR, priority: 6,
       label: 'PMI di Korea (media Korea)',
-      query: '("인도네시아 근로자" OR "인도네시아 이주노동자" OR "인도네시아 외국인 근로자") (한국 OR 고용허가제 OR "E-9") when:14d' },
+      query: '("인도네시아 근로자" OR "인도네시아 이주노동자" OR "인도네시아 노동자" OR "인니 노동자" OR "주한 인니" OR "인도네시아인 근로자") when:14d' },
     { id: 'visa-naver', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
       cat: 'visa', lang: 'ko', provider: 'naver', priority: 4.5,
       label: 'Visa E-9 & Orang Asing (Naver)',
@@ -291,7 +307,7 @@
     { id: 'pmi-ko-naver', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
       cat: 'pmi', lang: 'ko', provider: 'naver', priority: 6.5,
       label: 'PMI di Korea media Korea (Naver)',
-      query: '("인도네시아 근로자" | "인도네시아 이주노동자" | "인도네시아 외국인 근로자") (한국 | 고용허가제 | "E-9")' },
+      query: '("인도네시아 근로자" | "인도네시아 이주노동자" | "인도네시아 노동자" | "인니 노동자" | "주한 인니" | "인도네시아인 근로자")' },
     { id: 'pmi-id', region: 'nasional', regionLabel: 'Indonesia–Korea', national: true,
       cat: 'pmi', lang: 'id', edition: EDITION_ID, priority: 5,
       label: 'PMI di Korea (media Indonesia)',
@@ -314,11 +330,21 @@
     ['숨져', 'meninggal dunia', 'keselamatan'], ['부상', 'luka-luka', 'keselamatan'],
     ['대피', 'evakuasi', 'keselamatan'], ['경찰', 'polisi', 'keselamatan'],
     ['지게차', 'forklift', 'keselamatan'], ['공장', 'pabrik', 'lokal'],
-    ['날씨', 'cuaca', 'cuaca'], ['한파', 'gelombang dingin', 'cuaca'],
-    ['폭설', 'salju lebat', 'cuaca'], ['눈', 'salju', 'cuaca'],
+    ['날씨', 'cuaca', 'cuaca'], ['기상', 'cuaca', 'cuaca'], ['한파', 'gelombang dingin', 'cuaca'],
+    ['폭설', 'salju lebat', 'cuaca'], ['대설', 'salju lebat', 'cuaca'], ['눈', 'salju', 'cuaca'],
     ['비 예보', 'hujan', 'cuaca'], ['비 소식', 'hujan', 'cuaca'], /* bukan '비' saja: 비자 = visa */
-    ['기온', 'suhu udara', 'cuaca'], ['주의보', 'peringatan cuaca', 'cuaca'],
+    ['호우', 'hujan lebat', 'cuaca'], ['폭우', 'hujan lebat', 'cuaca'],
+    ['강풍', 'angin kencang', 'cuaca'], ['태풍', 'topan', 'cuaca'],
+    ['기온', 'suhu udara', 'cuaca'], ['영하', 'di bawah nol', 'cuaca'],
+    ['추위', 'cuaca dingin', 'cuaca'], ['폭염', 'gelombang panas', 'cuaca'],
+    ['주의보', 'peringatan cuaca', 'cuaca'], ['특보', 'peringatan cuaca', 'cuaca'],
     ['경보', 'peringatan serius', 'cuaca'], ['미세먼지', 'debu halus', 'cuaca'],
+    ['황사', 'debu kuning', 'cuaca'], ['안개', 'kabut', 'cuaca'],
+    ['빙판', 'jalan licin es', 'cuaca'], ['살얼음', 'es tipis', 'cuaca'],
+    ['결빙', 'pembekuan', 'cuaca'], ['적설', 'tumpukan salju', 'cuaca'],
+    ['강수', 'curah hujan', 'cuaca'], ['일교차', 'selisih suhu harian', 'cuaca'],
+    ['체감온도', 'suhu terasa', 'cuaca'], ['건조', 'kering', 'cuaca'],
+    ['침수', 'genangan/banjir', 'cuaca'],
     ['행사', 'acara', 'acara'], ['축제', 'festival', 'acara'], ['공연', 'pertunjukan', 'acara'],
     ['전시', 'pameran', 'acara'], ['개최', 'diselenggarakan', 'acara'],
     ['도로', 'jalan', 'jalan'], ['버스', 'bus', 'jalan'], ['교통', 'lalu lintas', 'jalan'],
@@ -332,6 +358,9 @@
     /* Istilah pekerja asing / PMI untuk kategori nasional. */
     ['인도네시아 이주노동자', 'pekerja migran Indonesia', 'pmi'],
     ['인도네시아 근로자', 'pekerja Indonesia', 'pmi'],
+    ['인도네시아 노동자', 'pekerja Indonesia', 'pmi'],
+    ['인니 노동자', 'pekerja Indonesia', 'pmi'],
+    ['주한 인니', 'warga Indonesia di Korea', 'pmi'],
     ['pekerja migran Indonesia', 'pekerja migran Indonesia', 'pmi'],
     ['PMI Korea', 'PMI di Korea', 'pmi'],
     ['고용허가제', 'sistem izin kerja (EPS)', 'visa'],
@@ -377,7 +406,7 @@
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
    'reader-desc-status', 'reader-source', 'reader-papago', 'reader-papago-web', 'app-version',
    'settings-open-btn', 'settings-panel', 'shell', 'place-title',
-   'shelf-counter', 'shelf-prev', 'shelf-next',
+   'shelf-counter', 'shelf-prev', 'shelf-next', 'compact-list', 'compact-count',
    'dock-refresh', 'dock-locate', 'dock-settings']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
@@ -394,6 +423,18 @@
     var d = document.createElement('div'); d.innerHTML = String(s || '');
     return (d.textContent || '').replace(/\s+/g, ' ').trim();
   }
+  /* Alasan gagal ringkas tanpa HTML mentah: halaman blokir proksi
+     menjawab <html lang="ko">...<meta ...> dan itu dulu tampil utuh
+     di kotak diagnosis (screenshot v3.7). Buang tag, rapikan spasi,
+     potong pendek. */
+  function shortErrorText(s, max) {
+    var t = String(s || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&[a-z#0-9]+;/gi, ' ')
+      .replace(/\s+/g, ' ').trim();
+    var limit = max || 56;
+    return t.length > limit ? t.slice(0, limit) + '…' : t;
+  }
   function timeoutFetch(url, ms, options) {
     var ctl = ('AbortController' in window) ? new AbortController() : null;
     var t = ctl ? setTimeout(function () { ctl.abort(); }, ms || 9000) : null;
@@ -405,7 +446,7 @@
         /* Badan respons 502 native membawa alasan gagalnya; tampilkan
            ringkas agar diagnosis terbaca, bukan hanya kode HTTP. */
         return r.text().then(function (body) {
-          var reason = String(body || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+          var reason = shortErrorText(body, 80);
           throw new Error('HTTP ' + r.status + (reason ? ' ' + reason : ''));
         }, function () { throw new Error('HTTP ' + r.status); });
       }
@@ -799,6 +840,14 @@
       if (lower.indexOf(k[0].toLowerCase()) >= 0 && found.indexOf(k[1]) < 0) { found.push(k[1]); cats[k[2]] = true; }
     });
     if (isAlertText(text)) cats.darurat = true;
+    /* Peringatan cuaca (호우경보/대설/주의보) masuk kategori Cuaca &
+       peringatan, bukan tertelan Peringatan darurat. Zona peringatan
+       tetap menampilkannya lewat isAlert. Darurat dipertahankan bila
+       ada unsur non-cuaca (재난문자/지진/실종/산불 dst.). */
+    if (cats.cuaca && cats.darurat &&
+        !/(재난문자|긴급재난|지진|실종|앰버|산불|緊急速報|地震|津波|行方不明|gempa|tsunami|orang hilang|evakuasi)/.test(text)) {
+      delete cats.darurat;
+    }
     /* 국립소방병원 dibuka adalah berita rumah sakit, bukan kebakaran:
        kata 소방 saja tidak membuat kategori keselamatan bila tidak ada
        insiden (화재/사고/사망/부상/대피) dan konteksnya 병원/개장/오픈. */
@@ -808,7 +857,7 @@
     }
     var cat = 'lokal';
     for (var i = 0; i < CAT_PRIORITY.length; i++) if (cats[CAT_PRIORITY[i]]) { cat = CAT_PRIORITY[i]; break; }
-    return { words: found.slice(0, 5), cat: cat };
+    return { words: found.slice(0, 5), cat: cat, cats: cats };
   }
   function splitSource(title, source) {
     var t = stripHtml(title), src = stripHtml(source || '');
@@ -840,17 +889,24 @@
      bukan sekadar menyebut Korea. */
   function isPmiRelevant(text) {
     var t = String(text || ''), low = t.toLowerCase();
-    var koreanWorker = t.indexOf('인도네시아') >= 0 &&
-      /(근로자|이주노동자|노동자)/.test(t) &&
-      /(한국|대한민국|국내|고용허가제|E-9)/i.test(t);
+    /* Judul Korea sering memakai singkatan 인니 dan frasa 주한
+       (di Korea) tanpa kata 한국, mis. "주한 인니 노동자 대상…"
+       (data asli 14 Des 2026, satu dari hanya dua hasil feed PMI
+       Korea). Kueri feed-nya sendiri sudah terlingkup pekerja
+       Indonesia, jadi konteks 한국 tidak wajib ada di judul. */
+    var koreanWorker = /(인도네시아|인니)/.test(t) &&
+      /(근로자|이주노동자|노동자|이주|취업)/.test(t);
+    var koreanRemittance = t.indexOf('인도네시아') >= 0 &&
+      /(한국|주한)/.test(t) && /송금/.test(t);
     var indoWorker = /(pekerja migran|buruh migran|pekerja indonesia|tki\b)/.test(low) ||
       /\bpmi\b/.test(low);
     var indoIdentity = /(indonesia|wni)/.test(low) || /\bpmi\b/.test(low);
     var koreaContext = /(korea|korsel|한국|e-9|고용허가제)/.test(low);
-    return koreanWorker || (indoWorker && indoIdentity && koreaContext);
+    return koreanWorker || koreanRemittance ||
+      (indoWorker && indoIdentity && koreaContext);
   }
   function isVisaRelevant(text) {
-    return /(고용허가제|E-9|E-7|외국인\s*근로자|외국인력|방문취업|이주노동자)/i.test(String(text || ''));
+    return /(고용허가제|고용허가|E-9|E-7|외국인\s*근로자|외국인\s*고용|외국인력|방문취업|이주노동자|체류자격)/i.test(String(text || ''));
   }
   function isNationalRelevant(cat, text) {
     if (cat === 'pmi') return isPmiRelevant(text);
@@ -867,6 +923,17 @@
     var date = raw.pubDate ? new Date(raw.pubDate) : null;
     /* Feed nasional membawa bahasa dan kategorinya sendiri: judul media
        Indonesia tidak diterjemahkan, judul Korea diterjemahkan seperti biasa. */
+    /* Feed cuaca berlabel eksplisit, tetapi hasil kueri OR bisa
+       meleset (berita 고독사 ikut karena kata cuaca di deskripsi).
+       Kata cuaca wajib ada di judul; sisanya kembali ke kategori
+       kata kuncinya. */
+    var effectiveCat = feed.cat || kw.cat;
+    if (feed.cat === 'cuaca') {
+      var titleKw = detectKeywords(parts.title);
+      if (!(titleKw.cats && titleKw.cats.cuaca)) {
+        effectiveCat = kw.cat !== 'cuaca' ? kw.cat : titleKw.cat;
+      }
+    }
     var lang = feed.lang || activeProfile().lang;
     var alreadyId = lang === 'id';
     return {
@@ -881,8 +948,8 @@
       region: feed.national ? 'nasional' : detectRegion(text, feed.region),
       regionLabel: feed.national ? feed.regionLabel : null,
       national: !!feed.national,
-      cat: feed.cat || kw.cat, keywords: kw.words, lang: lang,
-      isAlert: kw.cat === 'darurat',
+      cat: effectiveCat, keywords: kw.words, lang: lang,
+      isAlert: kw.cat === 'darurat' || !!feed.alertFeed || isAlertText(text),
       titleId: alreadyId ? parts.title : null,
       descId: alreadyId && desc ? desc.slice(0, 1200) : null,
       descState: alreadyId && desc ? 'ok' : 'belum',
@@ -928,7 +995,29 @@
       }
       cores.push(core); out.push(it);
     });
-    return out.slice(0, 100);
+    if (out.length <= 100) return out;
+    /* Batas 100 tidak boleh memotong kategori yang beritanya lebih
+       jarang/lebih lama: 15-17 feed menghasilkan 200+ berita dan
+       100 terbaru didominasi berita lokal hari ini, sehingga PMI
+       (berita 10-12 Des) dan cuaca (12-13 Des) hilang seluruhnya
+       walau feed-nya berhasil (screenshot v3.7: 100 terambil,
+       chip PMI/Cuaca 0). Cadangkan sampai 10 teratas per kategori
+       dulu, baru isi sisanya dengan yang terbaru. */
+    var chosen = {}, selected = [];
+    CAT_PRIORITY.concat(['lokal']).forEach(function (cat) {
+      var taken = 0;
+      out.forEach(function (it, i) {
+        if (taken >= 10 || chosen[i] || it.cat !== cat) return;
+        chosen[i] = true; selected.push(it); taken++;
+      });
+    });
+    out.forEach(function (it, i) {
+      if (selected.length >= 100 || chosen[i]) return;
+      chosen[i] = true; selected.push(it);
+    });
+    return selected.sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    }).slice(0, 100);
   }
 
   /* ---------- Terjemahan berlapis + cache + fallback kamus ----------
@@ -973,10 +1062,10 @@
     [/소방청/, /departemen kebakaran/gi, 'Badan Pemadam Kebakaran Korea'],
     [/소방/, /departemen kebakaran/gi, 'dinas pemadam kebakaran'],
     [/소방관/, /petugas kebakaran/gi, 'petugas pemadam kebakaran'],
-    [/고용허가제/, /sistem izin (kerja|mempekerjakan)( asing)?/gi, 'sistem izin kerja (EPS)'],
-    [/고용허가제/, /izin mempekerjakan/gi, 'sistem izin kerja (EPS)'],
-    [/방문취업/, /kunjungan pekerjaan/gi, 'visa kunjungan kerja (H-2)'],
-    [/방문취업/, /pekerjaan kunjungan/gi, 'visa kunjungan kerja (H-2)'],
+    [/고용허가제/, /sistem izin (kerja|mempekerjakan)( asing)?(\s*\(EPS\))?/gi, 'sistem izin kerja (EPS)'],
+    [/고용허가제/, /izin mempekerjakan(\s*\(EPS\))?/gi, 'sistem izin kerja (EPS)'],
+    [/방문취업/, /kunjungan pekerjaan(\s*\(H-2\))?/gi, 'visa kunjungan kerja (H-2)'],
+    [/방문취업/, /pekerjaan kunjungan(\s*\(H-2\))?/gi, 'visa kunjungan kerja (H-2)'],
     [/외국인등록증/, /kartu pendaftaran (orang )?asing/gi, 'kartu registrasi orang asing (ARC)'],
     [/체류자격/, /kualifikasi tinggal/gi, 'status tinggal (visa)'],
     [/체류기간/, /periode tinggal/gi, 'masa tinggal'],
@@ -1009,6 +1098,15 @@
     TERM_FIXES.forEach(function (row) {
       if (row[0].test(src)) out = out.replace(row[1], row[2]);
     });
+    /* Papago sudah menulis "(EPS)" sesudah terjemahannya; penggantian
+       kamus di atas lalu menggandakannya menjadi "(EPS) (EPS)"
+       (kartu Visa v3.7). Runtuhkan kurung ganda yang sama persis,
+       termasuk dari cache terjemahan lama. */
+    var prev;
+    do {
+      prev = out;
+      out = out.replace(/(\([^()]{1,24}\))\s*\1/gi, '$1');
+    } while (out !== prev);
     return out;
   }
   function validTranslation(t, source) {
@@ -1407,6 +1505,57 @@
     var note = card.querySelector('.card-trans');
     if (note) note.textContent = it.transNote || '';
     card.setAttribute('aria-label', 'Baca terjemahan: ' + cardTitle(it));
+    var row = els['compact-list'] &&
+      els['compact-list'].querySelector('[data-compact-idx="' + idx + '"] .compact-title');
+    if (row) row.textContent = cardTitle(it);
+  }
+  /* Daftar ringkas semua berita di bawah carousel: 100 kartu geser
+     satu-satu melelahkan (vonis Wahyu v3.7). Carousel Apple tetap,
+     daftar vertikal ini untuk memindai dan melompat cepat; ketuk
+     baris membuka lembar baca yang sama. */
+  function compactRowHtml(it, idx, pos) {
+    return '<button type="button" class="compact-row" data-compact-idx="' + idx + '">' +
+      '<span class="compact-num">' + (pos + 1) + '</span>' +
+      '<span class="compact-main"><span class="compact-title">' + esc(cardTitle(it)) + '</span>' +
+      '<span class="compact-meta">' + esc(CAT_LABEL[it.cat]) + ' · ' +
+      esc(itemRegionLabel(it)) + ' · ' + esc(fmtTime(it.date)) + ' · ' +
+      esc(it.source) + '</span></span></button>';
+  }
+  function renderCompact(items) {
+    var box = els['compact-list'];
+    if (!box) return;
+    if (els['compact-count']) {
+      els['compact-count'].textContent = items.length
+        ? items.length + ' berita · ketuk untuk membaca' : '';
+    }
+    box.innerHTML = items.map(function (it, pos) {
+      return compactRowHtml(it, state.items.indexOf(it), pos);
+    }).join('');
+  }
+  /* Jumlah per filter: yang akan tampil bila filter itu diketuk,
+     filter lain yang sedang aktif tetap dihormati. */
+  var CAT_SHORT = { semua: 'Semua', darurat: 'Darurat', keselamatan: 'Keselamatan',
+    lokal: 'Lokal', cuaca: 'Cuaca', acara: 'Acara', jalan: 'Jalan',
+    sipil: 'Sipil', visa: 'Visa E-9', pmi: 'PMI' };
+  function renderFilterCounts() {
+    document.querySelectorAll('[data-region]').forEach(function (b) {
+      var id = b.getAttribute('data-region');
+      var n = state.items.filter(function (it) {
+        return (id === 'semua' || it.national || it.region === id) &&
+               (state.cat === 'semua' || it.cat === state.cat);
+      }).length;
+      var c = b.querySelector('.filter-count');
+      if (c) c.textContent = state.items.length ? String(n) : '';
+    });
+    document.querySelectorAll('[data-cat]').forEach(function (b) {
+      var id = b.getAttribute('data-cat');
+      var n = state.items.filter(function (it) {
+        return (state.region === 'semua' || it.national || it.region === state.region) &&
+               (id === 'semua' || it.cat === id);
+      }).length;
+      var c = b.querySelector('.filter-count');
+      if (c) c.textContent = state.items.length ? String(n) : '';
+    });
   }
 
   /* ---------- Lembar baca "Intinya" di dalam aplikasi ----------
@@ -2092,7 +2241,8 @@
   function alertItems() {
     var cutoff = Date.now() - 72 * 3600 * 1000;
     return state.items.filter(function (it) {
-      return it.cat === 'darurat' && (!it.date || new Date(it.date).getTime() >= cutoff);
+      return (it.cat === 'darurat' || it.isAlert) &&
+        (!it.date || new Date(it.date).getTime() >= cutoff);
     }).slice(0, 3);
   }
   function alertKey(it) { return (it.titleKo || '') + '|' + (it.date || ''); }
@@ -2201,6 +2351,8 @@
           : ' · baru diambil')
       : 'Belum ada berita yang tampil · percobaan terakhir ' + attemptWhen +
         (state.lastAttemptFailed ? ' (gagal, coba muat ulang)' : '');
+    renderCompact(items);
+    renderFilterCounts();
     renderSourceLog();
     renderDiag();
     updateShelfCounter();
@@ -2208,10 +2360,10 @@
     els['net-badge'].className = 'badge meta-pill' + (navigator.onLine ? '' : ' offline');
   }
 
-  /* Diagnosis ringkas yang selalu terlihat bila ada feed gagal, agar
-     vonis lapangan berikutnya terbaca dari screenshot tanpa membuka
-     panel sumber: mode APK/Web, origin, dan alasan gagal per jalur
-     (maksimal tiga jalur berbeda, dipotong pendek). */
+  /* Diagnosis hanya untuk kegagalan sungguhan: daftar berita kosong
+     total karena feed gagal. Dulu ia tampil juga saat saringan
+     kategori kosong padahal 100 berita terambil dan hanya 1/15 feed
+     gagal (screenshot v3.7) — kotak merah itu menyesatkan. */
   function renderDiag() {
     var el = els['diag-status'];
     if (!el) return;
@@ -2219,13 +2371,7 @@
     var failed = log.filter(function (e) { return !e.ok && !e.stale; });
     var okCount = log.filter(function (e) { return e.ok; }).length;
     var staleCount = log.filter(function (e) { return e.stale; }).length;
-    /* Diagnosis SELALU tampil bila daftar kosong dan pengambilan
-       selesai, di web maupun APK, walau tidak ada feed yang tercatat
-       gagal (mis. penjadwal mati sebelum mencatat). Bila berita
-       tampil, hanya tampil bila mayoritas feed gagal. */
-    var listEmpty = !filtered().length;
-    if (state.attempting ||
-        (!listEmpty && (!failed.length || failed.length <= log.length / 2))) {
+    if (state.attempting || state.items.length || !failed.length) {
       el.hidden = true; el.textContent = ''; return;
     }
     var seen = {}, parts = [];
@@ -2233,11 +2379,9 @@
       String(e.error || '').split('; ').forEach(function (seg) {
         var m = seg.match(/^(.+?) gagal \((.*)\)$/);
         var name = m ? m[1] : 'jalur';
-        if (seen[name] || parts.length >= 3) return;
+        if (seen[name] || parts.length >= 2) return;
         seen[name] = true;
-        var why = m ? m[2] : seg;
-        if (why.length > 90) why = why.slice(0, 90) + '…';
-        parts.push(name + ': ' + why);
+        parts.push(name + ': ' + shortErrorText(m ? m[2] : seg, 48));
       });
     });
     el.hidden = false;
@@ -2265,7 +2409,7 @@
         ? 'berhasil lewat ' + e.via + ' (' + e.count + ' berita)'
         : e.stale
           ? 'gagal diambil, memakai cache terakhir (' + e.count + ' berita)'
-          : 'gagal — ' + (e.error || 'tidak diketahui'));
+          : 'gagal — ' + shortErrorText(e.error || 'tidak diketahui', 100));
     }).join('\n');
     els['source-status'].innerHTML =
       '<p class="feed-summary">' + esc(summary) + '</p>' +
@@ -2594,7 +2738,12 @@
     updateNotifyBtn();
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
-      if (id !== 'semua') b.textContent = regionLabel(id) + ' hari ini';
+      if (id === 'semua') return;
+      /* Label pendek tanpa "hari ini": tab grid membungkus, tidak
+         digeser jauh ke kiri dan tidak kepotong tepi (v3.7). */
+      var label = b.querySelector('.filter-label');
+      if (label) label.textContent = regionLabel(id);
+      b.setAttribute('aria-label', regionLabel(id) + ' hari ini');
     });
     els['weather-place'].textContent = 'Cuaca ' + activeWeather().label;
     els['weather-current'].textContent = 'Koordinat cuaca sekarang: ' + settings.weather.label +
@@ -2713,7 +2862,6 @@
   document.querySelectorAll('[data-region]').forEach(function (b) {
     b.addEventListener('click', function () {
       setRegion(b.getAttribute('data-region'));
-      b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     });
   });
   document.querySelectorAll('[data-cat]').forEach(function (b) {
@@ -2723,7 +2871,6 @@
       render();
       els.list.scrollLeft = 0;
       updateShelfCounter();
-      b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     });
   });
   function shelfCards() {
@@ -2815,6 +2962,10 @@
     var card = e.target.closest('[data-idx]');
     if (card) openReader(Number(card.getAttribute('data-idx')));
   });
+  if (els['compact-list']) els['compact-list'].addEventListener('click', function (e) {
+    var row = e.target.closest ? e.target.closest('[data-compact-idx]') : null;
+    if (row) openReader(Number(row.getAttribute('data-compact-idx')));
+  });
   els.list.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var card = e.target.closest ? e.target.closest('[data-idx]') : null;
@@ -2884,7 +3035,9 @@
     reverseGeocode: reverseGeocode, alertItems: alertItems,
     openReader: openReader, closeReader: closeReader,
     openSettingsPanel: openSettingsPanel, closeSettingsPanel: closeSettingsPanel,
-    setRegion: setRegion, scrollShelf: scrollShelf,
+    setRegion: setRegion, scrollShelf: scrollShelf, dedupe: dedupe,
+    fixTranslationTerms: fixTranslationTerms, renderDiag: renderDiag,
+    detectKeywords: detectKeywords,
     isPmiRelevant: isPmiRelevant, splitTextChunks: splitTextChunks };
   applySettingsToUi();
   tickClock(); setInterval(tickClock, 30000);
