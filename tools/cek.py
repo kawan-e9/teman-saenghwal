@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '4.1'",
+               "openReader", "APP_VERSION = '4.2'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v4.1" not in html:
-    problems.append("versi v4.1 tidak tampil di index.html")
+if "v4.2" not in html:
+    problems.append("versi v4.2 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v23" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v23")
+if "teman-saenghwal-v24" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v24")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=4.1' not in html or 'app.js?v=4.1' not in html:
-    problems.append("aset inti belum berversi ?v=4.1 di index.html")
+if 'style.css?v=4.2' not in html or 'app.js?v=4.2' not in html:
+    problems.append("aset inti belum berversi ?v=4.2 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -224,11 +224,11 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="17"' not in manifest_xml or 'android:versionName="4.1"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 17 / versionName 4.1")
+if 'android:versionCode="18"' not in manifest_xml or 'android:versionName="4.2"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 18 / versionName 4.2")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 17" not in build_sh or "Teman-Saenghwal-Baru-v4.1.apk" not in build_sh:
-    problems.append("build-apk.sh belum 4.1/versionCode 17")
+if "--version-code 18" not in build_sh or "Teman-Saenghwal-Baru-v4.2.apk" not in build_sh:
+    problems.append("build-apk.sh belum 4.2/versionCode 18")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
@@ -275,7 +275,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.1"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.2"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -469,10 +469,10 @@ if "package com.wahyurizki.temansaenghwal;" not in main_java:
 for old in ["id.teman.saenghwal", "package id.teman"]:
     if old in manifest_xml or old in build_sh or old in main_java:
         problems.append(f"package lama masih aktif: {old}")
-if "com/wahyurizki/temansaenghwal/MainActivity.java" not in build_sh:
-    problems.append("build-apk.sh belum mengompilasi MainActivity package aktif secara eksplisit")
-if '--version-name "4.1"' not in build_sh:
-    problems.append('build-apk.sh belum --version-name "4.1"')
+if 'find "$APP/java/com/wahyurizki/temansaenghwal" -name ' not in build_sh:
+    problems.append("build-apk.sh belum mengompilasi semua Java package aktif (MainActivity + widget)")
+if '--version-name "4.2"' not in build_sh:
+    problems.append('build-apk.sh belum --version-name "4.2"')
 for marker in ["weatherMatchesRegion", "pendingWeatherSelection", "weatherSeq",
                "resetWeatherDisplay", "forLabel", "forKo",
                "activeRegionSignature", "activeRegionDescription",
@@ -501,3 +501,74 @@ if problems:
         print(" -", p)
     sys.exit(1)
 print("LOLOS v4.1 — wilayah aktif mengunci berita/cuaca/cache, package Baru disatukan.")
+
+
+# v4.2: widget layar utama Android native.
+widget_java_path = (ROOT / "app/src/main/java/com/wahyurizki/"
+                    "temansaenghwal/SaenghwalWidgetProvider.java")
+widget_java = (widget_java_path.read_text(encoding="utf-8")
+               if widget_java_path.is_file() else "")
+if not widget_java:
+    problems.append("SaenghwalWidgetProvider.java hilang")
+for marker in ["extends AppWidgetProvider", "RemoteViews",
+               "R.layout.widget_saenghwal", "SharedPreferences",
+               "teman_saenghwal_widget", "saveAndUpdate", "updateAll",
+               "PendingIntent.getActivity", "FLAG_IMMUTABLE",
+               "Buka aplikasi sekali", "Diperbarui "]:
+    if marker not in widget_java:
+        problems.append(f"penanda widget hilang di provider: {marker}")
+for marker in [".SaenghwalWidgetProvider",
+               "android.appwidget.action.APPWIDGET_UPDATE",
+               "android.appwidget.provider",
+               "@xml/widget_saenghwal_info", "@string/widget_name"]:
+    if marker not in manifest_xml:
+        problems.append(f"receiver widget belum lengkap di manifest: {marker}")
+widget_info_path = ROOT / "app/src/main/res/xml/widget_saenghwal_info.xml"
+widget_info = (widget_info_path.read_text(encoding="utf-8")
+               if widget_info_path.is_file() else "")
+for marker in ["<appwidget-provider", 'android:minWidth="180dp"',
+               'android:minHeight="110dp"', 'android:targetCellWidth="4"',
+               'android:targetCellHeight="2"',
+               'android:updatePeriodMillis="1800000"',
+               "@layout/widget_saenghwal", "android:previewLayout",
+               'android:resizeMode="horizontal|vertical"',
+               'android:widgetCategory="home_screen"',
+               "@string/widget_description"]:
+    if marker not in widget_info:
+        problems.append(f"provider info widget belum lengkap: {marker}")
+widget_layout_path = ROOT / "app/src/main/res/layout/widget_saenghwal.xml"
+widget_layout = (widget_layout_path.read_text(encoding="utf-8")
+                 if widget_layout_path.is_file() else "")
+for marker in ['android:id="@+id/widget_root"',
+               'android:id="@+id/widget_region"',
+               'android:id="@+id/widget_weather"',
+               'android:id="@+id/widget_headline"',
+               'android:id="@+id/widget_updated"',
+               "@drawable/widget_background",
+               "Buka aplikasi sekali"]:
+    if marker not in widget_layout:
+        problems.append(f"layout widget belum lengkap: {marker}")
+if not (ROOT / "app/src/main/res/drawable/widget_background.xml").is_file():
+    problems.append("drawable latar widget hilang")
+if "widget_name" not in strings_xml or "widget_description" not in strings_xml:
+    problems.append("string nama/deskripsi widget hilang")
+for marker in ["updateWidget", "SaenghwalWidgetProvider.saveAndUpdate"]:
+    if marker not in main_java:
+        problems.append(f"jembatan widget hilang di MainActivity: {marker}")
+for marker in ["widgetPayload", "pushWidgetData",
+               "AndroidBridge.updateWidget", "lastWidgetPayload"]:
+    if marker not in app:
+        problems.append(f"jembatan data widget hilang di app.js: {marker}")
+if app.count("pushWidgetData();") < 4:
+    problems.append("pushWidgetData belum dipanggil dari render/cuaca/reset/kartu teratas")
+# Aset APK wajib sinkron byte-identik dengan berkas root.
+for name in ["index.html", "style.css", "app.js", "manifest.json", "sw.js"]:
+    asset = ROOT / "app/src/main/assets" / name
+    if not asset.is_file() or asset.read_bytes() != (ROOT / name).read_bytes():
+        problems.append(f"aset APK tidak sinkron: {name}")
+if problems:
+    print("TIDAK LOLOS:")
+    for p in problems:
+        print(" -", p)
+    sys.exit(1)
+print("LOLOS v4.2 — widget layar utama native, data wilayah aktif/cuaca/judul teratas.")

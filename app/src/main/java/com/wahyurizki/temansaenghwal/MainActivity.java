@@ -94,6 +94,10 @@ import java.util.zip.GZIPInputStream;
  * Endpoint /googleurl membuka tautan pengalih Google News
  * (batchexecute Fbv4je dengan token data-n-a-* dari halamannya)
  * menjadi URL media asli.
+ * v4.2: widget layar utama native (SaenghwalWidgetProvider).
+ * Aplikasi meneruskan wilayah aktif, cuaca, judul teratas, dan jam
+ * pembaruan lewat Bridge.updateWidget ke SharedPreferences; widget
+ * membaca simpanan terakhir dan ketukannya membuka aplikasi ini.
  * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
@@ -141,7 +145,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/4.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/4.2");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
@@ -981,6 +985,15 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 toast("Gagal menyimpan file: " + e.getMessage());
             }
+        }
+
+        /** Data widget layar utama dari aplikasi (v4.2). */
+        @JavascriptInterface
+        public void updateWidget(String region, String weather,
+                                 String headline, double updatedAt) {
+            SaenghwalWidgetProvider.saveAndUpdate(
+                    MainActivity.this, region, weather, headline,
+                    (long) updatedAt);
         }
 
         @JavascriptInterface

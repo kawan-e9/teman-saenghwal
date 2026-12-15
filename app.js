@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v4.1 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v4.2 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '4.1';
+  var APP_VERSION = '4.2';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -1724,6 +1724,7 @@
     document.documentElement.setAttribute('data-weather-phase', phase);
     document.documentElement.setAttribute('data-weather-source', weatherSource);
     startSky();
+    pushWidgetData();
   }
   function activeWeather() {
     if (isLocationMode()) {
@@ -1754,6 +1755,72 @@
     if (icon) icon.innerHTML = WEATHER_ICONS.partly;
     document.documentElement.setAttribute('data-weather-source', weatherSource);
     startSky();
+    pushWidgetData();
+  }
+
+  /* ---------- Widget layar utama Android (v4.2) ----------
+     APK punya widget native yang terdeteksi di daftar widget HP.
+     Aplikasi meneruskan wilayah aktif, cuaca sekarang, judul berita
+     teratas, dan jam pembaruan lewat jembatan native ke
+     SharedPreferences setiap berita/cuaca/wilayah berubah dan saat
+     aplikasi dibuka; widget membaca simpanan terakhir itu dan
+     ketukannya membuka aplikasi. Di web tidak ada bridge, fungsi ini
+     diam. Data wilayah lama tidak pernah diteruskan: cuaca hanya
+     dipakai bila koordinatnya tempat aktif, judul hanya dari berita
+     tanda tangan wilayah aktif, dan ganti wilayah langsung
+     meneruskan wilayah baru dengan cuaca/judul kosong sampai data
+     barunya terambil. */
+  var lastWidgetPayload = '';
+  function widgetPayload() {
+    var regions = activeRegions();
+    var names = regions.slice(0, 2).map(function (r) { return r.label; })
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    if (isLocationMode() && names.indexOf(settings.location.countryName) < 0) {
+      names.push(settings.location.countryName);
+    }
+    var active = activeWeather();
+    var w = (weatherState && sameWeatherPlace(weatherState, active))
+      ? weatherState : null;
+    var wSource = w ? weatherSource : '';
+    if (!w) {
+      try {
+        var cached = normalizeWeather(
+          JSON.parse(lsGet(WEATHER_KEY, OLD_KEYS.weather) || 'null'), active);
+        if (cached && sameWeatherPlace(cached, active) &&
+            placeNameKey(cached.place) === placeNameKey(active.label)) {
+          w = cached; wSource = 'cache';
+        }
+      } catch (e) {}
+    }
+    var weather = w
+      ? Math.round(w.temp) + '°C · ' + (WMO[w.code] || 'cuaca tidak dikenal') +
+        ' · terasa ' + Math.round(w.feels) + '°C' +
+        (wSource === 'cache' ? ' (cache)' : '')
+      : '';
+    var top = state.items.length && state.newsSignature === activeRegionSignature()
+      ? state.items[0] : null;
+    var headline = top
+      ? cleanText(top.titleId || (top.lang === 'id' ? top.titleKo : ''), 300)
+      : '';
+    var updatedAt = 0;
+    [state.updatedAt, w ? w.at : null].forEach(function (iso) {
+      var ms = iso ? new Date(iso).getTime() : 0;
+      if (isFinite(ms) && ms > updatedAt) updatedAt = ms;
+    });
+    return { region: names.join(' · '), weather: weather,
+             headline: headline, updatedAt: updatedAt };
+  }
+  function pushWidgetData() {
+    if (!HAS_BRIDGE || !window.AndroidBridge ||
+        typeof window.AndroidBridge.updateWidget !== 'function') return;
+    var payload = widgetPayload();
+    var key = JSON.stringify(payload);
+    if (key === lastWidgetPayload) return;
+    lastWidgetPayload = key;
+    try {
+      window.AndroidBridge.updateWidget(payload.region, payload.weather,
+        payload.headline, payload.updatedAt);
+    } catch (e) { lastWidgetPayload = ''; }
   }
   function ensureWeatherCoords(w0, seq) {
     if (validCoord(w0.lat, w0.lon)) return Promise.resolve(w0);
@@ -2242,6 +2309,7 @@
     var row = els['compact-list'] &&
       els['compact-list'].querySelector('[data-compact-idx="' + idx + '"] .compact-title');
     if (row) row.textContent = cardTitle(it);
+    if (idx === 0) pushWidgetData();
   }
   /* Daftar ringkas semua berita di bawah carousel: 100 kartu geser
      satu-satu melelahkan (vonis Wahyu v3.7). Carousel Apple tetap,
@@ -3152,6 +3220,7 @@
     updateShelfCounter();
     els['net-badge'].textContent = navigator.onLine ? (state.fromCache ? 'Cache lokal' : 'Online') : 'Offline — cache lokal';
     els['net-badge'].className = 'badge meta-pill' + (navigator.onLine ? '' : ' offline');
+    pushWidgetData();
   }
 
   /* Diagnosis hanya untuk kegagalan sungguhan: daftar berita kosong
@@ -4082,7 +4151,8 @@
     isPmiRelevant: isPmiRelevant, splitTextChunks: splitTextChunks,
     weather: function () { return weatherState; },
     weatherSource: function () { return weatherSource; },
-    loadWeather: loadWeather, regionShortLabel: regionShortLabel };
+    loadWeather: loadWeather, regionShortLabel: regionShortLabel,
+    widgetPayload: widgetPayload, pushWidgetData: pushWidgetData };
   applySettingsToUi();
   updateQuickNav();
   tickClock(); setInterval(tickClock, 30000);

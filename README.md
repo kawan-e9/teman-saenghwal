@@ -26,6 +26,32 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v4.2 — widget layar utama Android
+
+APK sekarang punya **widget layar utama native** yang terdeteksi di
+daftar widget HP sesudah APK terinstal: **Teman Saenghwal — Cuaca &
+Berita**, ukuran awal 4x2 sel dan bisa diubah ukurannya mendatar/
+tegak. Isinya wilayah aktif (manual atau GPS negara aktif), cuaca
+sekarang, judul berita teratas, dan jam pembaruan. Ketuk widget
+membuka aplikasi.
+
+- Data diteruskan aplikasi lewat jembatan native
+  (`Bridge.updateWidget`) ke SharedPreferences setiap berita, cuaca,
+  atau wilayah berubah dan saat aplikasi dibuka; widget membaca
+  simpanan terakhir itu. Ganti wilayah langsung mengganti isi widget,
+  cuaca/judul wilayah lama tidak menyamar wilayah baru.
+- Belum ada data: widget menampilkan petunjuk membuka aplikasi,
+  bukan berita/cuaca palsu. Cuaca cache berlabel `(cache)`.
+- Batas Android yang jujur: pembaruan berkala widget minimum
+  30 menit dan itu hanya menggambar ulang data tersimpan. Widget
+  tidak mengambil jaringan sendiri di latar; data segar datang saat
+  aplikasi dibuka atau diperbarui.
+
+Versi 4.2, cache service worker `teman-saenghwal-v24`, aset `?v=4.2`,
+package `com.wahyurizki.temansaenghwal`, label Teman Saenghwal Baru,
+APK versionCode 18, hasil `Teman-Saenghwal-Baru-v4.2.apk`, keystore
+sama (build-apk.sh diperbarui, APK dibangun agen utama).
+
 ## v4.1 — berita dan cuaca mengikuti wilayah aktif, package disatukan
 
 Vonis lapangan v4.0.1: mode manual Daeso tetapi cuaca nyangkut Ansan;

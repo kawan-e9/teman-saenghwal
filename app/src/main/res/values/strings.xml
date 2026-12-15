@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Teman Saenghwal Baru</string>
+    <string name="widget_name">Teman Saenghwal — Cuaca &amp; Berita</string>
+    <string name="widget_description">Wilayah aktif, cuaca sekarang, dan judul berita teratas sekitar lokasimu.</string>
 </resources>
