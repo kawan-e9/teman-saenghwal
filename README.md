@@ -218,3 +218,26 @@ desain Sailfish OS (Silica), fungsi v1.5 utuh:
 
 Versi 2.0, cache service worker `teman-saenghwal-v10`, aset `?v=2.0`,
 APK versionCode 3.
+
+
+## v2.1 — perbaikan dari vonis lapangan
+
+- Feed tidak lagi ditembak 9 sekaligus: prioritas peringatan darurat dan
+  wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda,
+  rss2json yang kena 429/503 dicoba ulang sekali dengan backoff lalu
+  masa dingin untuk feed lain. Hasil tiap feed di-cache sendiri; feed yang
+  gagal memakai cache terakhirnya, muat awal memakai cache segar 30 menit.
+  Log sumber tampil sebagai ringkasan kecil, detailnya bisa dibuka.
+- Kamus perbaikan istilah resmi sesudah terjemahan mesin, misalnya
+  국립소방병원 menjadi Rumah Sakit Pemadam Kebakaran Nasional, bukan
+  Rumah Sakit Kebakaran. Berita pembukaan rumah sakit pemadam tidak lagi
+  masuk kategori kebakaran.
+- Ringkasan RSS yang hanya mengulang judul dan sumber disembunyikan;
+  status terjemahan ringkasan jujur (memuat/ok/gagal), tidak menyusul selamanya.
+- Lembar baca lebih lengkap: beberapa paragraf awal artikel diambil lewat
+  r.jina.ai (cadangan proksi + canonical) dan diterjemahkan; bila isi penuh
+  gagal, ringkasan RSS terjemahan utuh yang tampil dan pesan kegagalannya ringkas.
+- Rasa Sailfish diperkuat: ambience bernapas pelan, pulley bercahaya aksen,
+  tipografi lebih tipis, sorotan baris saat disentuh.
+- Judul wilayah mengikuti lokasi aktif: mode GPS mengikuti kota saat ini,
+  mode manual mengikuti wilayah pertama. Nama aplikasi tetap Teman Saenghwal.

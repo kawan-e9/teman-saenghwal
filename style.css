@@ -1,4 +1,4 @@
-/* Teman Saenghwal v2.0 — UI ala Sailfish OS (Silica):
+/* Teman Saenghwal v2.1 — UI ala Sailfish OS (Silica):
    ambience gradasi dalam menyatu atas ke bawah, satu warna aksen mewarnai
    seluruh UI, teks putih tipis, daftar baris transparan dipisah garis
    rambut, pulley menu tarik dari atas, geser horizontal antar halaman.
@@ -303,4 +303,67 @@ body.reader-open{overflow:hidden}
   .pulley-item.spinning svg{animation:none}
   .pulley-menu,.pulley-handle svg,.page-dot{transition:none}
   .reader{animation:none}
+}
+
+/* ---------- v2.1: rasa Sailfish diperkuat ----------
+   Ambience hidup: pijar aksen bernapas sangat pelan mengikuti gradasi,
+   pulley bercahaya di tepi bawah pegangan, sorotan item bergeser,
+   judul wilayah tipis besar, baris berita menyala aksen saat disentuh.
+   Tanpa bayangan material, tanpa kartu, tanpa pil. */
+body::before{
+  content:"";position:fixed;inset:-20% -10% auto;height:70vh;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(55% 60% at 82% 0%,rgba(53,208,186,.30),rgba(53,208,186,0) 70%),
+    radial-gradient(45% 55% at 8% 12%,rgba(90,140,255,.16),rgba(90,140,255,0) 70%);
+  animation:ambience-breathe 14s ease-in-out infinite alternate;
+}
+@keyframes ambience-breathe{
+  from{opacity:.65;transform:translateY(0) scale(1)}
+  to{opacity:1;transform:translateY(14px) scale(1.04)}
+}
+.place-title{
+  margin:14px 0 0;font-size:27px;font-weight:200;letter-spacing:.01em;line-height:1.2;color:#fff;
+}
+.place-title::after{
+  content:"";display:block;width:44px;height:2px;margin-top:12px;
+  background:linear-gradient(90deg,var(--accent),rgba(53,208,186,0));
+}
+h1{font-weight:100;letter-spacing:.01em}
+.eyebrow{color:var(--accent)}
+.pulley-handle{
+  position:relative;color:rgba(255,255,255,.82);
+  background:linear-gradient(180deg,rgba(53,208,186,.10),rgba(53,208,186,0));
+}
+.pulley-handle::after{
+  content:"";position:absolute;left:50%;bottom:-1px;width:72px;height:2px;
+  transform:translateX(-50%);
+  background:linear-gradient(90deg,rgba(53,208,186,0),var(--accent),rgba(53,208,186,0));
+  opacity:.85;
+}
+.pulley-item{transition:background .18s ease,color .18s ease,padding-left .18s ease}
+.pulley-item.highlight{
+  background:linear-gradient(90deg,rgba(53,208,186,.22),rgba(53,208,186,0) 78%);
+  padding-left:14px;
+}
+.pulley.open .pulley-handle svg{transform:rotate(180deg)}
+.tab,.chip{letter-spacing:.04em}
+.tab.active,.chip.active{text-shadow:0 0 18px rgba(53,208,186,.45)}
+.page-dot{width:5px;height:5px}
+.page-dot.active{transform:scale(1.7);box-shadow:0 0 10px rgba(53,208,186,.8)}
+.card{transition:background .18s ease}
+.card:active{background:linear-gradient(90deg,rgba(53,208,186,.13),rgba(53,208,186,0) 80%)}
+.card h2,.card-title{font-weight:200;letter-spacing:.008em}
+.alert-item:active{background:linear-gradient(90deg,rgba(255,122,107,.14),rgba(255,122,107,0) 80%)}
+.feed-summary{margin:10px 0 2px;color:var(--dim);font-size:13.5px}
+.feed-detail{margin-top:6px}
+.feed-detail summary{
+  cursor:pointer;min-height:48px;display:flex;align-items:center;
+  color:var(--accent);font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;list-style:none;
+}
+.feed-detail summary::-webkit-details-marker{display:none}
+.feed-detail p{white-space:pre-line;margin:2px 0 8px}
+.reader h2{font-weight:100}
+@media(prefers-reduced-motion:reduce){
+  body::before{animation:none}
+  .pulley-item{transition:none}
 }

@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v2.0 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v2.1 — 생활, kehidupan sehari-hari.
    UI ala Sailfish OS: ambience gradasi dalam satu aksen, daftar baris
    transparan garis rambut, pulley menu tarik dari atas, geser horizontal
    antar halaman wilayah. Fungsi v1.5 utuh.
@@ -20,12 +20,13 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '2.0';
+  var APP_VERSION = '2.1';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
   var SETTINGS_KEY = 'teman-senghwal-pengaturan-v1';
   var ALERT_SEEN_KEY = 'teman-senghwal-peringatan-dilihat-v1';
+  var FEED_CACHE_KEY = 'teman-senghwal-feed-cache-v1';
   /* Kunci lama masa nama Brief Pagi Daeso, dibaca sebagai cadangan migrasi. */
   var OLD_KEYS = { cache: 'brief-pagi-daeso-cache-v1', trans: 'brief-pagi-daeso-terjemahan-v1',
                    weather: 'brief-pagi-daeso-cuaca-v1' };
@@ -193,14 +194,17 @@
     var regions = activeRegions(), p = activeProfile();
     var r1 = regions[0], r2 = regions[1], r3 = regions[2];
     return [
-      { id: 'wilayah1', region: 'wilayah1', label: r1.label, query: regionQuery(r1) + ' when:7d' },
-      { id: 'wilayah3', region: 'wilayah3', label: r3.label, query: regionQuery(r3) + ' when:7d' },
-      { id: 'wilayah2', region: 'wilayah2', label: r2.label, query: regionQuery(r2) + ' when:3d' },
       { id: 'darurat', region: 'wilayah2', label: 'Peringatan darurat ' + r2.label, alertFeed: true,
-        query: r2.local + ' ' + p.alert + ' when:3d' },
-      { id: 'keselamatan', region: 'wilayah2', label: 'Keselamatan ' + r2.label,
+        priority: 0, query: r2.local + ' ' + p.alert + ' when:3d' },
+      { id: 'wilayah1', region: 'wilayah1', label: r1.label, priority: 1,
+        query: regionQuery(r1) + ' when:7d' },
+      { id: 'wilayah2', region: 'wilayah2', label: r2.label, priority: 2,
+        query: regionQuery(r2) + ' when:3d' },
+      { id: 'keselamatan', region: 'wilayah2', label: 'Keselamatan ' + r2.label, priority: 3,
         query: r2.local + ' ' + p.safety + ' when:7d' },
-      { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label,
+      { id: 'wilayah3', region: 'wilayah3', label: r3.label, priority: 7,
+        query: regionQuery(r3) + ' when:7d' },
+      { id: 'sipil-acara', region: 'wilayah2', label: 'Acara & sipil ' + r2.label, priority: 8,
         query: r2.local + ' ' + p.civil + ' when:7d' }
     ].concat(NATIONAL_FEEDS);
   }
@@ -215,15 +219,15 @@
   var EDITION_ID = { hl: 'id', gl: 'ID', ceid: 'ID:id' };
   var NATIONAL_FEEDS = [
     { id: 'visa', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
-      cat: 'visa', lang: 'ko', edition: EDITION_KR,
+      cat: 'visa', lang: 'ko', edition: EDITION_KR, priority: 4,
       label: 'Visa E-9 & Orang Asing',
       query: '(고용허가제 OR "E-9 비자" OR "E-7 비자" OR 외국인력 OR 방문취업 OR 외국인 근로자 제조업) when:14d' },
     { id: 'pmi-ko', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
-      cat: 'pmi', lang: 'ko', edition: EDITION_KR,
+      cat: 'pmi', lang: 'ko', edition: EDITION_KR, priority: 6,
       label: 'PMI di Korea (media Korea)',
       query: '(인도네시아 근로자 한국 OR 인도네시아 이주노동자 OR 인도네시아 외국인 근로자) when:14d' },
     { id: 'pmi-id', region: 'nasional', regionLabel: 'Indonesia–Korea', national: true,
-      cat: 'pmi', lang: 'id', edition: EDITION_ID,
+      cat: 'pmi', lang: 'id', edition: EDITION_ID, priority: 5,
       label: 'PMI di Korea (media Indonesia)',
       query: '(pekerja migran Indonesia Korea OR PMI Korea Selatan OR pekerja migran Korea Selatan) when:14d' }
   ];
@@ -288,7 +292,8 @@
   ];
   var CAT_PRIORITY = ['darurat', 'keselamatan', 'pmi', 'visa', 'cuaca', 'jalan', 'acara', 'sipil', 'lokal'];
 
-  var state = { items: [], region: 'semua', cat: 'semua', updatedAt: null, fromCache: false, feedLog: [] };
+  var state = { items: [], region: 'semua', cat: 'semua', updatedAt: null, fromCache: false,
+    feedLog: [], staleFeeds: 0, cachedFeeds: 0 };
   var els = {};
   ['list', 'status', 'refresh', 'clock', 'today', 'net-badge', 'w-temp', 'w-desc', 'w-detail', 'source-status',
    'eyebrow', 'hero-sub', 'locate-btn', 'manual-btn', 'notify-btn', 'location-status', 'alert-zone',
@@ -301,7 +306,7 @@
    'reader-meta', 'reader-summary', 'reader-inti', 'reader-article', 'reader-article-status',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
    'reader-desc-status', 'reader-source', 'reader-google', 'app-version',
-   'pulley', 'pulley-menu', 'pulley-handle', 'settings-open-btn', 'page-dots', 'shell']
+   'pulley', 'pulley-menu', 'pulley-handle', 'settings-open-btn', 'page-dots', 'shell', 'place-title']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -352,11 +357,46 @@
     });
     return out.filter(Boolean);
   }
+  /* Cache per-feed: hasil tiap feed disimpan sendiri. Feed yang gagal
+     memakai hasil terakhirnya (stale) alih-alih hilang dari daftar, dan
+     muat awal memakai cache segar <30 menit tanpa menembak jaringan.
+     Vonis lapangan v2.0: 9 feed ditembak bersamaan membuat rss2json
+     menjawab 429/503 beruntun dan hampir semua kategori kosong. */
+  var FEED_FRESH_MS = 30 * 60 * 1000;
+  var FEED_STALE_MS = 24 * 3600 * 1000;
+  function loadFeedCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem(FEED_CACHE_KEY) || 'null');
+      if (c && c.signature === cacheSignature() && c.feeds) return c;
+    } catch (e) {}
+    return { signature: cacheSignature(), feeds: {} };
+  }
+  function saveFeedCacheEntry(feed, items) {
+    try {
+      var c = loadFeedCache();
+      c.feeds[feed.id] = { at: new Date().toISOString(), items: items };
+      localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(c));
+    } catch (e) { /* cache penuh: abaikan */ }
+  }
+  function cachedFeedItems(feed, maxAgeMs) {
+    var entry = loadFeedCache().feeds[feed.id];
+    if (!entry || !Array.isArray(entry.items) || !entry.items.length) return null;
+    var age = Date.now() - new Date(entry.at).getTime();
+    if (!isFinite(age) || age > maxAgeMs) return null;
+    return { items: entry.items, at: entry.at, age: age };
+  }
+  function delay(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+  /* rss2json anonim mudah kena batas: sekali 429/503, feed berikutnya
+     melewati rss2json selama masa dingin dan langsung ke proksi lain,
+     bukan menembak batas yang sama berulang-ulang. */
+  var rss2jsonCooldownUntil = 0;
   function fetchFeed(feed) {
     var rss = feedUrl(feed.query, feed);
     var attempts = [
       { name: 'rss2json', run: function () {
-          return timeoutFetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(rss))
+          if (Date.now() < rss2jsonCooldownUntil) throw new Error('HTTP 429 (masa dingin)');
+          return timeoutFetch('https://api.rss2json.com/v1/api.json?rss_url=' +
+              encodeURIComponent(rss) + '&count=10', 7000)
             .then(function (r) { return r.json(); })
             .then(function (j) {
               if (!j || j.status !== 'ok' || !Array.isArray(j.items)) throw new Error('rss2json bukan ok');
@@ -367,37 +407,93 @@
             });
         } },
       { name: 'AllOrigins', run: function () {
-          return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss))
+          return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 7000)
+            .then(function (r) { return r.text(); })
+            .then(function (t) { return parseXmlItems(t, feed); });
+        } },
+      { name: 'corsproxy.io', run: function () {
+          return timeoutFetch('https://corsproxy.io/?url=' + encodeURIComponent(rss), 7000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
       { name: 'Codetabs', run: function () {
-          return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss))
+          return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 7000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
-      { name: 'cors.dev', run: function () {
-          return timeoutFetch('https://proxy.cors.dev/' + rss)
+      { name: 'cors.lol', run: function () {
+          return timeoutFetch('https://api.cors.lol/?url=' + encodeURIComponent(rss), 7000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } }
     ];
     var errors = [];
-    function tryNext(i) {
+    function tryNext(i, retried) {
       if (i >= attempts.length) throw new Error(errors.join('; '));
       return attempts[i].run().then(function (items) {
         if (!items.length) throw new Error('kosong');
-        state.feedLog.push(feed.label + ': berhasil lewat ' + attempts[i].name + ' (' + items.length + ' berita)');
+        state.feedLog.push({ label: feed.label, ok: true, via: attempts[i].name, count: items.length });
+        saveFeedCacheEntry(feed, items);
         return items;
       }).catch(function (e) {
-        errors.push(attempts[i].name + ' gagal (' + (e && e.message ? e.message : e) + ')');
-        return tryNext(i + 1);
+        var msg = e && e.message ? e.message : String(e);
+        /* Coba ulang terbatas dengan backoff hanya untuk 429/503 rss2json,
+           satu kali; bila tetap kena batas, masa dingin untuk feed lain. */
+        if (attempts[i].name === 'rss2json' && /HTTP (429|503)/.test(msg)) {
+          if (!retried && Date.now() >= rss2jsonCooldownUntil) {
+            return delay(1500 + Math.random() * 700).then(function () { return tryNext(i, true); });
+          }
+          rss2jsonCooldownUntil = Date.now() + 60000;
+        }
+        errors.push(attempts[i].name + ' gagal (' + msg + ')');
+        return tryNext(i + 1, false);
       });
     }
-    return tryNext(0).catch(function (e) {
-      state.feedLog.push(feed.label + ': semua jalur gagal — ' + e.message);
+    return tryNext(0, false).catch(function (e) {
+      var stale = cachedFeedItems(feed, FEED_STALE_MS);
+      if (stale) {
+        state.staleFeeds++;
+        state.feedLog.push({ label: feed.label, ok: false, stale: true,
+          count: stale.items.length, error: e.message });
+        return stale.items;
+      }
+      state.feedLog.push({ label: feed.label, ok: false, error: e.message });
       return [];
     });
+  }
+  /* Penjadwal feed: prioritas darurat/wilayah dulu, maksimal 2 feed
+     bersamaan, jeda antar-mulai agar proksi gratis tidak dihantam.
+     Cache segar dipakai tanpa jaringan kecuali muat ulang manual. */
+  function fetchAllFeeds(force) {
+    var feeds = FEEDS.slice().sort(function (a, b) {
+      return (a.priority || 9) - (b.priority || 9);
+    });
+    var groups = new Array(feeds.length);
+    var queue = [];
+    feeds.forEach(function (feed, i) {
+      var fresh = force ? null : cachedFeedItems(feed, FEED_FRESH_MS);
+      if (fresh) {
+        groups[i] = fresh.items;
+        state.cachedFeeds++;
+        state.feedLog.push({ label: feed.label, ok: true, via: 'cache segar', count: fresh.items.length });
+      } else queue.push(i);
+    });
+    var idx = 0;
+    function worker() {
+      if (idx >= queue.length) return Promise.resolve();
+      var i = queue[idx++];
+      var started = Date.now();
+      return fetchFeed(feeds[i]).then(function (items) {
+        groups[i] = items;
+        var wait = Math.max(0, 450 - (Date.now() - started));
+        return delay(wait).then(worker);
+      });
+    }
+    var workers = [];
+    for (var w = 0; w < Math.min(2, queue.length); w++) {
+      workers.push(delay(w * 450).then(worker));
+    }
+    return Promise.all(workers).then(function () { return groups; });
   }
 
   function detectRegion(text, fallback) {
@@ -423,6 +519,13 @@
       if (lower.indexOf(k[0].toLowerCase()) >= 0 && found.indexOf(k[1]) < 0) { found.push(k[1]); cats[k[2]] = true; }
     });
     if (isAlertText(text)) cats.darurat = true;
+    /* 국립소방병원 dibuka adalah berita rumah sakit, bukan kebakaran:
+       kata 소방 saja tidak membuat kategori keselamatan bila tidak ada
+       insiden (화재/사고/사망/부상/대피) dan konteksnya 병원/개장/오픈. */
+    if (cats.keselamatan && /(병원|病院|개장|오픈|開院|オープン)/.test(text) &&
+        !/(화재|사고|사망|숨져|부상|대피|火災|事故|死亡|避難)/.test(text)) {
+      delete cats.keselamatan;
+    }
     var cat = 'lokal';
     for (var i = 0; i < CAT_PRIORITY.length; i++) if (cats[CAT_PRIORITY[i]]) { cat = CAT_PRIORITY[i]; break; }
     return { words: found.slice(0, 5), cat: cat };
@@ -435,11 +538,25 @@
     }
     return { title: t, source: src || 'Google News' };
   }
+  /* Ringkasan Google News sering hanya "<judul> <sumber>". Buang pengulangan
+     judul dan nama sumber; sisa yang terlalu pendek dianggap tidak ada
+     ringkasan, agar lembar baca tidak menampilkan judul dua kali. */
+  function cleanDesc(desc, title, source) {
+    var d = stripHtml(desc || '').replace(/\s+/g, ' ').trim();
+    if (!d) return '';
+    if (d.indexOf(title) === 0) d = d.slice(title.length).trim();
+    d = d.replace(/^[\s\-–—·|]+/, '').trim();
+    if (source && d === source) return '';
+    if (source && d.slice(-source.length) === source) {
+      d = d.slice(0, -source.length).replace(/[\s\-–—·|]+$/, '').trim();
+    }
+    if (d === title || d.length < 25) return '';
+    return d;
+  }
   function normalize(raw, feed) {
     if (!raw || !raw.title || !raw.link) return null;
     var parts = splitSource(raw.title, raw.source);
-    var desc = stripHtml(raw.description || '');
-    if (desc === parts.title) desc = '';
+    var desc = cleanDesc(raw.description, parts.title, parts.source);
     var text = parts.title + ' ' + desc;
     var kw = detectKeywords(text);
     var date = raw.pubDate ? new Date(raw.pubDate) : null;
@@ -452,14 +569,15 @@
          cache versi sebelumnya tetap terbaca), apa pun bahasanya. */
       titleKo: parts.title, source: parts.source, link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
-      descKo: desc.slice(0, 280),
+      descKo: desc.slice(0, 600),
       region: feed.national ? 'nasional' : detectRegion(text, feed.region),
       regionLabel: feed.national ? feed.regionLabel : null,
       national: !!feed.national,
       cat: feed.cat || kw.cat, keywords: kw.words, lang: lang,
       isAlert: kw.cat === 'darurat',
       titleId: alreadyId ? parts.title : null,
-      descId: alreadyId && desc ? desc.slice(0, 280) : null,
+      descId: alreadyId && desc ? desc.slice(0, 600) : null,
+      descState: alreadyId && desc ? 'ok' : 'belum',
       articleId: null, articleState: 'belum',
       transState: alreadyId ? 'ok' : 'menunggu',
       transNote: alreadyId ? 'Berita Bahasa Indonesia' : 'Menerjemahkan judul…'
@@ -501,13 +619,64 @@
     var n = (String(s).match(/[\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
     return n / Math.max(1, String(s).length);
   }
+  /* Kamus perbaikan istilah resmi: terjemahan mesin sering keliru makna
+     untuk nama lembaga Korea. Contoh lapangan: 국립소방병원 menjadi
+     "Rumah Sakit Kebakaran Nasional", seharusnya Rumah Sakit Pemadam
+     Kebakaran Nasional. Perbaikan hanya bila istilah sumbernya ada. */
+  var TERM_FIXES = [
+    [/소방병원/, /rumah sakit kebakaran/gi, 'Rumah Sakit Pemadam Kebakaran'],
+    [/소방/, /rumah sakit kebakaran/gi, 'Rumah Sakit Pemadam Kebakaran'],
+    [/소방/, /kebakaran nasional/gi, 'Pemadam Kebakaran Nasional'],
+    [/소방서/, /stasiun (pemadam )?kebakaran/gi, 'kantor pemadam kebakaran'],
+    [/소방청/, /badan kebakaran( nasional)?/gi, 'Badan Pemadam Kebakaran Korea'],
+    [/소방청/, /departemen kebakaran/gi, 'Badan Pemadam Kebakaran Korea'],
+    [/소방/, /departemen kebakaran/gi, 'dinas pemadam kebakaran'],
+    [/소방관/, /petugas kebakaran/gi, 'petugas pemadam kebakaran'],
+    [/고용허가제/, /sistem izin (kerja|mempekerjakan)( asing)?/gi, 'sistem izin kerja (EPS)'],
+    [/고용허가제/, /izin mempekerjakan/gi, 'sistem izin kerja (EPS)'],
+    [/방문취업/, /kunjungan pekerjaan/gi, 'visa kunjungan kerja (H-2)'],
+    [/방문취업/, /pekerjaan kunjungan/gi, 'visa kunjungan kerja (H-2)'],
+    [/외국인등록증/, /kartu pendaftaran (orang )?asing/gi, 'kartu registrasi orang asing (ARC)'],
+    [/체류자격/, /kualifikasi tinggal/gi, 'status tinggal (visa)'],
+    [/체류기간/, /periode tinggal/gi, 'masa tinggal'],
+    [/군청/, /kantor daerah/gi, 'kantor kabupaten'],
+    [/도청/, /kantor provinsi/gi, 'kantor pemerintah provinsi'],
+    [/시청/, /balai kota/gi, 'kantor kota'],
+    [/주민센터/, /pusat penduduk/gi, 'kantor layanan warga (주민센터)'],
+    [/보건소/, /pusat kesehatan/gi, 'dinas kesehatan setempat (보건소)'],
+    [/응급실/, /ruang gawat darurat/gi, 'IGD'],
+    [/중환자실/, /ruang perawatan intensif/gi, 'ICU'],
+    [/인공신장실/, /ruang ginjal buatan/gi, 'ruang hemodialisis (ginjal buatan)'],
+    [/퇴직금/, /uang pensiun/gi, 'pesangon'],
+    [/최저임금/, /upah minimum/gi, 'upah minimum'],
+    [/근로계약/, /kontrak tenaga kerja/gi, 'kontrak kerja'],
+    [/사업장/, /tempat bisnis/gi, 'tempat kerja'],
+    [/기숙사/, /asrama/gi, 'asrama'],
+    [/산재/, /kecelakaan industri/gi, 'kecelakaan kerja'],
+    [/재난문자/, /pesan bencana/gi, 'pesan peringatan darurat (재난문자)'],
+    [/호우경보/, /peringatan hujan (deras|lebat)/gi, 'peringatan hujan lebat'],
+    [/대설경보/, /peringatan salju (deras|lebat)/gi, 'peringatan salju lebat'],
+    [/한파경보/, /peringatan gelombang dingin/gi, 'peringatan gelombang dingin'],
+    [/미세먼지/, /debu halus/gi, 'debu halus (PM)'],
+    [/실종/, /orang yang hilang/gi, 'orang hilang'],
+    [/음성군/, /kabupaten Eumseong/gi, 'Eumseong-gun'],
+    [/금왕읍/, /kota Geumwang/gi, 'Geumwang-eup'],
+    [/대소읍/, /kota Daeso/gi, 'Daeso-eup']
+  ];
+  function fixTranslationTerms(text, source) {
+    var out = String(text || ''), src = String(source || '');
+    TERM_FIXES.forEach(function (row) {
+      if (row[0].test(src)) out = out.replace(row[1], row[2]);
+    });
+    return out;
+  }
   function validTranslation(t, source) {
     t = stripHtml(t || '').trim();
     if (!t || t === source) return null;
     if (/QUERY LENGTH|INVALID|QUOTA|MYMEMORY WARNING|YOU USED ALL|TOO MANY REQUESTS/i.test(t)) return null;
     /* Nama tempat setempat boleh tersisa, tetapi hasil harus dominan Latin. */
     if (!/[A-Za-z]{3,}/.test(t) || scriptRatio(t) > 0.5) return null;
-    return t;
+    return fixTranslationTerms(t, source);
   }
   var TRANS_PROVIDERS = [
     { id: 'google', label: 'Google Translate', run: function (text, lang) {
@@ -574,7 +743,10 @@
     var hit = noStore ? null : (cache[cacheKey] || (lang === 'ko' ? cache[text] : null));
     if (hit) {
       var cached = (typeof hit === 'string') ? { text: hit, provider: 'cache' } : hit;
-      if (cached && cached.text) return Promise.resolve(cached);
+      if (cached && cached.text) {
+        return Promise.resolve({ text: fixTranslationTerms(cached.text, text),
+          provider: cached.provider || 'cache' });
+      }
     }
     function tryProvider(i) {
       if (i >= TRANS_PROVIDERS.length) throw new Error('semua penyedia terjemahan gagal');
@@ -715,7 +887,7 @@
     glow.addColorStop(1, 'rgba(53,208,186,0)');
     x.fillStyle = glow; x.fillRect(0, 0, innerWidth, innerHeight);
     if (day) {
-      x.fillStyle = 'rgba(255,226,160,.9)'; x.beginPath(); x.arc(sx, sy, 17, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,226,160,.55)'; x.beginPath(); x.arc(sx, sy, 13, 0, 7); x.fill();
       x.fillStyle = 'rgba(255,226,160,.22)'; x.beginPath(); x.arc(sx, sy, 34, 0, 7); x.fill();
     } else {
       x.fillStyle = 'rgba(243,234,210,.92)'; x.beginPath(); x.arc(sx, sy, 15, 0, 7); x.fill();
@@ -817,11 +989,11 @@
     var paras = [], seen = {};
     doc.querySelectorAll('article p, main p, p').forEach(function (p) {
       var t = (p.textContent || '').replace(/\s+/g, ' ').trim();
-      if (t.length < 50 || seen[t]) return;
+      if (t.length < 35 || seen[t]) return;
       if (/cookie|subscribe|sign in|log in|구독|로그인|쿠키|購読|ログイン/i.test(t)) return;
       seen[t] = true; paras.push(t);
     });
-    var text = paras.slice(0, 3).join('\n\n').slice(0, 1000);
+    var text = paras.slice(0, 6).join('\n\n').slice(0, 2400);
     var canonical = '';
     var link = doc.querySelector('link[rel="canonical"]');
     var og = doc.querySelector('meta[property="og:url"]');
@@ -830,13 +1002,23 @@
     if (canonical && baseUrl) {
       try { canonical = new URL(canonical, baseUrl).href; } catch (e) { canonical = ''; }
     }
+    if (!canonical || /news\.google\./.test(canonical)) {
+      /* Halaman pengalih Google News: tautan eksternal pertama adalah
+         artikel aslinya. */
+      var anchors = doc.querySelectorAll('a[href^="http"]');
+      for (var i = 0; i < anchors.length; i++) {
+        var href = anchors[i].getAttribute('href') || '';
+        if (href && !/google\.|gstatic\.|youtube\./.test(href)) { canonical = href; break; }
+      }
+    }
     return { text: text, canonical: canonical };
   }
   function fetchViaProxies(url) {
     var attempts = [
       'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
+      'https://corsproxy.io/?url=' + encodeURIComponent(url),
       'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
-      'https://proxy.cors.dev/' + url
+      'https://api.cors.lol/?url=' + encodeURIComponent(url)
     ];
     function tryNext(i) {
       if (i >= attempts.length) throw new Error('semua proksi artikel gagal');
@@ -848,13 +1030,63 @@
     }
     return tryNext(0);
   }
+  /* Isi artikel lebih lengkap: r.jina.ai (pembaca teks publik, CORS
+     terbuka) mengikuti pengalihan Google News dan mengembalikan teks
+     artikel sebagai markdown; itu jalur yang terbukti untuk tautan
+     Google News yang lewat proksi HTML biasa hanya jadi halaman pengalih.
+     Cadangan: proksi HTML + canonical seperti sebelumnya. */
+  function cleanMarkdown(text) {
+    var paras = [], seen = {};
+    String(text || '').split(/\n\s*\n/).forEach(function (block) {
+      var t = block
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/^(Title|URL Source|Published Time|Markdown Content):.*$/gim, '')
+        .replace(/\s+/g, ' ').trim();
+      if (t.length < 30 || seen[t]) return;
+      if (/cookie|subscribe|sign in|log in|구독|로그인|쿠키|購読|ログイン/i.test(t)) return;
+      seen[t] = true; paras.push(t);
+    });
+    return paras.slice(0, 6).join('\n\n').slice(0, 2400);
+  }
+  function fetchArticleText(url) {
+    return timeoutFetch('https://r.jina.ai/' + url, 12000)
+      .then(function (r) { return r.text(); })
+      .then(function (t) {
+        var text = cleanMarkdown(t);
+        if (text.length < 120) throw new Error('jina terlalu pendek');
+        return text;
+      })
+      .catch(function () {
+        return fetchViaProxies(url).then(function (html) {
+          var got = extractArticle(html, url);
+          if (got.text.length >= 120) return got.text;
+          if (got.canonical && got.canonical !== url && /^https?:/.test(got.canonical)) {
+            return timeoutFetch('https://r.jina.ai/' + got.canonical, 12000)
+              .then(function (r) { return r.text(); })
+              .then(function (t) {
+                var text = cleanMarkdown(t);
+                if (text.length >= 120) return text;
+                throw new Error('canonical jina pendek');
+              })
+              .catch(function () {
+                return fetchViaProxies(got.canonical).then(function (html2) {
+                  return extractArticle(html2, got.canonical).text;
+                });
+              });
+          }
+          return got.text;
+        });
+      });
+  }
   function translateLong(text, lang) {
     /* Pecah per paragraf agar batas penyedia tidak terlampaui. */
     var cache = loadTransCache();
-    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 3);
+    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 6);
     return parts.reduce(function (chain, part) {
       return chain.then(function (acc) {
-        return translateText(part.slice(0, 450), cache, lang).then(function (out) {
+        return translateText(part.slice(0, 500), cache, lang).then(function (out) {
           acc.push(out.text); return acc;
         });
       });
@@ -864,17 +1096,7 @@
     if (it.articleState === 'ok' || it.articleState === 'memuat') return;
     it.articleState = 'memuat';
     if (readerItem === it) fillReader(it);
-    fetchViaProxies(it.link).then(function (html) {
-      var got = extractArticle(html, it.link);
-      if (got.text.length >= 120) return got.text;
-      /* Tautan Google News sering halaman pengalih; ikuti canonical-nya sekali. */
-      if (got.canonical && got.canonical !== it.link && /^https?:/.test(got.canonical)) {
-        return fetchViaProxies(got.canonical).then(function (html2) {
-          return extractArticle(html2, got.canonical).text;
-        });
-      }
-      return got.text;
-    }).then(function (text) {
+    fetchArticleText(it.link).then(function (text) {
       if (!text || text.length < 120) throw new Error('isi artikel tidak terambil');
       return translateLong(text, it.lang || activeProfile().lang);
     }).then(function (translated) {
@@ -895,17 +1117,16 @@
     document.body.classList.add('reader-open');
     els['reader-close'].focus();
     /* Deskripsi RSS diterjemahkan saat lembar dibuka, bila ada dan beda judul. */
-    if (it.descKo && !it.descId && it.descKo !== it.titleKo) {
-      els['reader-desc-status'].textContent = 'Menerjemahkan ringkasan…';
-      translateText(it.descKo.slice(0, 280), loadTransCache(), it.lang || activeProfile().lang)
+    if (it.descKo && !it.descId && it.descState !== 'memuat') {
+      it.descState = 'memuat';
+      fillReader(it);
+      translateText(it.descKo.slice(0, 600), loadTransCache(), it.lang || activeProfile().lang)
         .then(function (out) {
-          it.descId = out.text; saveCacheSoon();
+          it.descId = out.text; it.descState = 'ok'; saveCacheSoon();
           if (readerItem === it) fillReader(it);
         }).catch(function () {
-          if (readerItem === it) {
-            els['reader-desc-status'].textContent =
-              'Ringkasan belum bisa diterjemahkan mesin; teks asli tampil di bawah.';
-          }
+          it.descState = 'gagal';
+          if (readerItem === it) fillReader(it);
         });
     }
     loadArticleInti(it);
@@ -939,18 +1160,20 @@
         : it.articleState === 'memuat'
           ? 'Mengambil isi artikel untuk diringkas intinya…'
           : it.articleState === 'gagal'
-            ? 'Isi artikel tidak bisa diambil otomatis (paywall, login, atau proksi gagal). ' +
-              'Yang tampil di atas hanya inti dari judul dan ringkasan RSS — bukan isi karangan.'
+            ? 'Isi lengkap belum bisa diambil otomatis. Intinya di atas dan ' +
+              'ringkasan di bawah adalah yang tersedia; buka berita asli untuk lengkapnya.'
             : '';
-    var hasDesc = !!(it.descKo && it.descKo !== it.titleKo);
+    var hasDesc = !!it.descKo;
     els['reader-desc-wrap'].hidden = !hasDesc;
     if (hasDesc) {
       els['reader-desc'].textContent = it.descId || '';
       els['reader-desc-original'].textContent = it.descKo;
       els['reader-desc-original'].setAttribute('lang', lang);
       els['reader-desc-status'].textContent = it.descId
-        ? 'Ringkasan dari RSS, terjemahan mesin. Isi lengkap ada di berita asli.'
-        : 'Ringkasan dari RSS; terjemahannya menyusul di sini.';
+        ? 'Ringkasan dari RSS, terjemahan mesin utuh. Isi lengkap ada di berita asli.'
+        : it.descState === 'gagal'
+          ? 'Ringkasan belum bisa diterjemahkan mesin; teks asli tampil di bawah.'
+          : 'Menerjemahkan ringkasan…';
     }
     els['reader-source'].href = it.link;
     els['reader-google'].href = 'https://translate.google.com/?sl=' + encodeURIComponent(lang) +
@@ -998,9 +1221,12 @@
         } catch (e) { /* notifikasi gagal: banner tetap tampil */ }
       });
     }
-    /* Tandai sudah ditampilkan agar tidak berulang tiap muat ulang. */
-    var merged = seen.concat(fresh.map(alertKey)).slice(-60);
-    try { localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(merged)); } catch (e) {}
+    /* Tandai sudah ditampilkan hanya bila notifikasi memang terkirim;
+       sebelum izin diberikan, peringatan tetap boleh berbunyi nanti. */
+    if ('Notification' in window && Notification.permission === 'granted') {
+      var merged = seen.concat(fresh.map(alertKey)).slice(-60);
+      try { localStorage.setItem(ALERT_SEEN_KEY, JSON.stringify(merged)); } catch (e) {}
+    }
   }
   function renderAlerts() {
     var alerts = alertItems();
@@ -1139,7 +1365,7 @@
   function chunkAlertText(text) {
     var parts = [], buf = '';
     text.split(/\n+/).forEach(function (para) {
-      para.split(/(?<=[.!?。])\s+/).forEach(function (sent) {
+      para.replace(/([.!?。])\s+/g, '$1\n').split('\n').forEach(function (sent) {
         if ((buf + ' ' + sent).length > 380 && buf) { parts.push(buf.trim()); buf = sent; }
         else buf = buf ? buf + ' ' + sent : sent;
         while (buf.length > 380) { parts.push(buf.slice(0, 380)); buf = buf.slice(380); }
@@ -1258,13 +1484,40 @@
     var when = state.updatedAt ? fmtTime(state.updatedAt) : 'belum pernah';
     els.status.textContent = state.items.length
       ? items.length + ' berita tampil · ' + regionName + ' · diperbarui ' + when +
-        (state.fromCache ? ' · dari cache HP (offline/gagal ambil)' : ' · baru diambil')
+        (state.fromCache ? ' · dari cache HP (offline/gagal ambil)'
+          : state.staleFeeds ? ' · ' + state.staleFeeds + ' sumber dari cache terakhir'
+          : state.cachedFeeds && state.cachedFeeds === FEEDS.length ? ' · dari cache segar'
+          : ' · baru diambil')
       : 'Belum ada berita yang tampil · percobaan terakhir ' + when;
-    els['source-status'].textContent = state.feedLog.length ? state.feedLog.join('\n') : 'Belum ada catatan pengambilan.';
+    renderSourceLog();
     els['net-badge'].textContent = navigator.onLine ? (state.fromCache ? 'Cache lokal' : 'Online') : 'Offline — cache lokal';
     els['net-badge'].className = 'badge' + (navigator.onLine ? '' : ' offline');
   }
 
+  function renderSourceLog() {
+    var log = state.feedLog || [];
+    if (!log.length) {
+      els['source-status'].textContent = 'Belum ada catatan pengambilan.';
+      return;
+    }
+    var ok = log.filter(function (e) { return e.ok; }).length;
+    var stale = log.filter(function (e) { return e.stale; }).length;
+    var failed = log.length - ok - stale;
+    var summary = 'Sumber: ' + ok + '/' + log.length + ' feed berhasil' +
+      (stale ? ' · ' + stale + ' dari cache terakhir' : '') +
+      (failed ? ' · ' + failed + ' gagal' : '') + '.';
+    var detail = log.map(function (e) {
+      return e.label + ': ' + (e.ok
+        ? 'berhasil lewat ' + e.via + ' (' + e.count + ' berita)'
+        : e.stale
+          ? 'gagal diambil, memakai cache terakhir (' + e.count + ' berita)'
+          : 'gagal — ' + (e.error || 'tidak diketahui'));
+    }).join('\n');
+    els['source-status'].innerHTML =
+      '<p class="feed-summary">' + esc(summary) + '</p>' +
+      '<details class="feed-detail"><summary>Detail pengambilan</summary>' +
+      '<p>' + esc(detail) + '</p></details>';
+  }
   function cacheSignature() {
     /* Cache berita hanya sah untuk wilayah yang sama; berita Daeso tidak
        boleh tampil menyamar sebagai berita Tokyo. */
@@ -1296,6 +1549,10 @@
             it.regionLabel = it.lang === 'id' ? 'Indonesia–Korea' : 'Korea · nasional';
           }
           if (!it.articleState) it.articleState = it.articleId ? 'ok' : 'belum';
+          if (it.titleId) it.titleId = fixTranslationTerms(it.titleId, it.titleKo);
+          it.descKo = cleanDesc(it.descKo, it.titleKo, it.source);
+          if (!it.descKo) { it.descId = null; it.descState = 'belum'; }
+          else if (!it.descState) it.descState = it.descId ? 'ok' : 'belum';
         });
         state.items = c.items; state.updatedAt = c.updatedAt; state.fromCache = true;
         return true;
@@ -1305,10 +1562,17 @@
   }
 
   var refreshing = false;
-  function refresh() {
-    if (refreshing) return Promise.resolve();
+  function refresh(force) {
+    if (refreshing) {
+      /* Klik refresh saat pengambilan berjalan tetap diberi umpan balik,
+         bukan diam seperti bug lapangan. */
+      els['net-badge'].textContent = 'Memuat ulang…';
+      els.status.textContent = 'Pengambilan berita sedang berjalan…';
+      return Promise.resolve();
+    }
     refreshing = true;
     FEEDS = buildFeeds();
+    state.staleFeeds = 0; state.cachedFeeds = 0;
     els.refresh.classList.add('spinning');
     els.refresh.disabled = true;
     els.refresh.setAttribute('aria-busy', 'true');
@@ -1317,22 +1581,25 @@
       activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
     state.feedLog = [];
     loadWeather();
-    return Promise.all(FEEDS.map(fetchFeed)).then(function (groups) {
+    return fetchAllFeeds(!!force).then(function (groups) {
       var all = dedupe([].concat.apply([], groups));
       if (!all.length) {
         if (!loadCache()) { state.items = []; state.fromCache = false; }
         state.updatedAt = state.updatedAt || new Date().toISOString();
         render();
-        /* Berita cache yang judulnya belum diterjemahkan dicoba lagi. */
         return translateItems(state.items);
       }
-      state.items = all; state.fromCache = false; state.updatedAt = new Date().toISOString();
+      state.items = all;
+      state.fromCache = state.cachedFeeds === FEEDS.length;
+      state.updatedAt = new Date().toISOString();
       render();
-      /* Kartu diperbarui satu per satu di translateItems; render akhir hanya
-         menyegarkan baris status, bukan menunggu semua judul selesai. */
-      return translateItems(state.items).then(function () {
+      notifyNewAlerts();
+      /* Terjemahan berjalan di latar; tombol refresh tidak terkunci
+         menunggu semua judul selesai. Kartu diperbarui satu per satu. */
+      translateItems(state.items).then(function () {
         saveCache(); render(); notifyNewAlerts();
       });
+      return null;
     }).catch(function () {
       if (!loadCache()) state.items = [];
       render();
@@ -1457,7 +1724,7 @@
           if (els['app-version']) els['app-version'].textContent = 'Teman Saenghwal v' + APP_VERSION;
   applySettingsToUi();
           tickClock();
-          refresh();
+          refresh(true);
           resolve(true);
         }).catch(function () {
           btn.disabled = false;
@@ -1482,13 +1749,22 @@
     clearNewsForModeSwitch();
     applySettingsToUi();
     tickClock();
-    refresh();
+    refresh(true);
   }
 
   /* ---------- Pengaturan wilayah: UI dan geocoding ---------- */
   function applySettingsToUi() {
     var regions = activeRegions(), p = activeProfile();
-    els.eyebrow.textContent = regions.map(function (r) { return r.label.toUpperCase(); }).join(' · ');
+    /* Judul wilayah mengikuti lokasi aktif, bukan tulisan tetap:
+       mode lokasi = kota GPS, mode manual = wilayah pertama. */
+    var placeLabel = regions[0].label;
+    var parentLabel = regions[1].label;
+    var areaLabel = isLocationMode() ? settings.location.countryName : '';
+    els.eyebrow.textContent = [placeLabel, parentLabel, areaLabel]
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; })
+      .join(' · ').toUpperCase();
+    if (els['place-title']) els['place-title'].textContent = placeLabel + ' hari ini';
+    document.title = 'Teman Saenghwal — ' + placeLabel + ' hari ini';
     els['hero-sub'].textContent = isLocationMode()
       ? 'Berita sekitar ' + settings.location.label + ', ' + settings.location.countryName +
         ', diterjemahkan dari ' + p.langLabel + '.'
@@ -1596,7 +1872,7 @@
     } else {
       els['settings-status'].textContent = note;
     }
-    refresh();
+    refresh(true);
   }
   function resetSettings() {
     settings = sanitizeSettings(null);
@@ -1604,8 +1880,8 @@
     applySettingsToUi();
     state.items = []; state.updatedAt = null; state.fromCache = false;
     try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
-    els['settings-status'].textContent = 'Kembali ke bawaan Daeso, Eumseong, Geumwang.';
-    refresh();
+    els['settings-status'].textContent = 'Kembali ke wilayah bawaan.';
+    refresh(true);
   }
 
   /* ---------- Navigasi halaman ala Sailfish ----------
@@ -1706,7 +1982,11 @@
   els['pulley-handle'].addEventListener('pointermove', function (e) {
     if (!pulleyDrag) return;
     pulleyDrag.dy = e.clientY - pulleyDrag.y;
-    if (pulleyDrag.dy > 8 && !pulleyDrag.wasOpen) {
+    if (pulleyDrag.dy < -24 && pulleyDrag.wasOpen) {
+      setPulleyOpen(false);
+      pulleyDrag.wasOpen = false;
+      pulleyDrag.dy = 0;
+    } else if (pulleyDrag.dy > 8 && !pulleyDrag.wasOpen) {
       var h = Math.min(pulleyItems.length * PULLEY_ITEM_H, pulleyDrag.dy);
       els['pulley-menu'].style.maxHeight = h + 'px';
       highlightPulley(Math.min(pulleyItems.length - 1,
@@ -1741,7 +2021,7 @@
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
   });
-  els.refresh.addEventListener('click', refresh);
+  els.refresh.addEventListener('click', function () { refresh(true); });
   /* Klik kartu atau tombol Baca membuka lembar baca di dalam aplikasi.
      Tautan Berita asli / Google Translate tetap jalan sebagai tautan. */
   els.list.addEventListener('click', function (e) {

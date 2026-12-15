@@ -26,7 +26,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .paste-alert textarea{width:100%;box-sizing:border-box}
 .app-version{text-align:left;color:rgba(255,255,255,.55);font-size:12px;letter-spacing:.08em;margin:26px 0 0}
 </style>
-<link rel="stylesheet" href="./style.css?v=2.0">
+<link rel="stylesheet" href="./style.css?v=2.1">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -64,8 +64,9 @@ svg{width:24px;height:24px;flex:0 0 auto}
   </div>
 
   <header class="page-head">
-    <p class="eyebrow" id="eyebrow">DAESO · EUMSEONG · GEUMWANG</p>
+    <p class="eyebrow" id="eyebrow">Memuat wilayah…</p>
     <h1>Teman<br>Saenghwal</h1>
+    <p class="place-title" id="place-title">Hari ini di sekitarmu</p>
     <p class="meaning" lang="ko">생활 · kehidupan sehari-hari</p>
     <p class="sub" id="hero-sub">Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.</p>
     <div class="hero-meta">
@@ -75,13 +76,13 @@ svg{width:24px;height:24px;flex:0 0 auto}
     </div>
     <section class="weather" aria-label="Cuaca hari ini">
       <div>
-        <p class="weather-place" id="weather-place">Cuaca Daeso-eup</p>
+        <p class="weather-place" id="weather-place">Cuaca wilayahmu</p>
         <p class="weather-main"><span id="w-temp">—°C</span> <span id="w-desc">memuat cuaca…</span></p>
         <p id="w-detail" class="weather-detail">Sumber: Open-Meteo</p>
       </div>
       <svg class="weather-icon" width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7 20h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 14 3.2 3.2 0 0 0 7 20Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
     </section>
-    <p id="location-status" class="location-status" role="status">Mode manual: Daeso, Eumseong, Geumwang. Tarik menu dari atas lalu ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.</p>
+    <p id="location-status" class="location-status" role="status">Tarik menu dari atas lalu ketuk “Ikuti lokasiku” bila sedang bepergian, atau pakai wilayah manual dari pengaturan.</p>
   </header>
 
   <section id="alert-zone" class="alert-zone" aria-label="Peringatan darurat" hidden></section>
@@ -137,7 +138,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
 
   <details class="settings" id="settings-panel">
     <summary>Pengaturan wilayah</summary>
-    <p class="settings-note">Wilayah manual tetap ada sebagai pilihan dan menjadi bawaan: Daeso, Eumseong, Geumwang. Ganti label Indonesia dan nama Korea tiga wilayahmu, lalu simpan untuk memakai mode manual. Wilayah 2 adalah kabupaten/kota induk, dipakai untuk kueri berita keselamatan, sipil, dan peringatan darurat. Bila sedang bepergian, tarik menu dari atas dan ketuk “Ikuti lokasiku”; wilayah manualmu tidak terhapus.</p>
+    <p class="settings-note">Wilayah manual tetap ada sebagai pilihan. Ganti label Indonesia dan nama Korea tiga wilayahmu, lalu simpan untuk memakai mode manual. Wilayah 2 adalah kabupaten/kota induk, dipakai untuk kueri berita keselamatan, sipil, dan peringatan darurat. Bila sedang bepergian, tarik menu dari atas dan ketuk “Ikuti lokasiku”; wilayah manualmu tidak terhapus.</p>
     <div class="region-grid">
       <fieldset>
         <legend>Wilayah 1 · tempat tinggal</legend>
@@ -169,7 +170,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
     </fieldset>
     <div class="settings-actions">
       <button id="settings-save" class="btn primary" type="button">Simpan &amp; muat ulang berita</button>
-      <button id="settings-reset" class="btn" type="button">Reset bawaan Daeso</button>
+      <button id="settings-reset" class="btn" type="button">Reset wilayah bawaan</button>
     </div>
     <p id="settings-status" class="settings-note" role="status"></p>
   </details>
@@ -177,12 +178,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
   <details class="sources">
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
-    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan). Jalur ambilnya proksi publik gratis berlapis: rss2json, AllOrigins, Codetabs, lalu cors.dev. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
-    <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca intinya di dalam aplikasi: aplikasi mencoba mengambil paragraf awal artikel lewat proksi dan menerjemahkannya; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan yang tampil hanya judul plus ringkasan RSS. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
+    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda) lewat proksi publik gratis berlapis: rss2json, AllOrigins, corsproxy.io, Codetabs, lalu cors.lol. Hasil tiap feed disimpan di cache HP; feed yang gagal memakai hasil terakhirnya dan muat awal memakai cache segar, jadi satu proksi yang kena batas tidak mengosongkan semua kategori. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
+    <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca intinya di dalam aplikasi: aplikasi mengambil beberapa paragraf awal artikel (jalur pembaca teks r.jina.ai, cadangan proksi) dan menerjemahkannya; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan yang tampil hanya judul plus ringkasan RSS. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami. Untuk peringatan yang sudah masuk ke HP-mu, salin teksnya dari aplikasi Pesan dan tempel di kotak “Terjemahkan peringatan darurat” di atas: terjemahan penuhnya memakai rantai terjemahan yang sama, intinya (bahaya apa, di mana, kapan, harus apa) diekstrak dari kata kunci Korea/Jepang/Inggris di teks itu, dan teks tempelanmu tidak disimpan aplikasi.</p>
-    <p>Teman Saenghwal v2.0 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v2.1 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v2.0</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v2.1</p>
 </div>
 
 <div id="reader-backdrop" class="reader-backdrop" hidden></div>
@@ -221,6 +222,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=2.0"></script>
+<script src="./app.js?v=2.1"></script>
 </body>
 </html>

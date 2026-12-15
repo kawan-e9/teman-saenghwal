@@ -104,7 +104,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '2.0'",
+               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '2.1'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -114,12 +114,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v2.0" not in html:
-    problems.append("versi v2.0 tidak tampil di index.html")
+if "v2.1" not in html:
+    problems.append("versi v2.1 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v10" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v10")
+if "teman-saenghwal-v11" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v11")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -142,6 +142,7 @@ classes |= {"card", "is-alert", "tag", "region", "alert", "danger", "card-top",
             "meta", "actions", "read-btn", "secondary", "small", "alert-note",
             "alert-item", "empty", "badge", "offline", "btn", "active", "primary",
             "visa", "pmi", "pulley", "open", "highlight", "page-dot",
+            "place-title", "feed-summary", "feed-detail",
             "spinning"}
 for cls in sorted(classes):
     if not re.search(r"\." + re.escape(cls) + r"(?=[\s,{:.\[])",
@@ -151,13 +152,13 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=2.0' not in html or 'app.js?v=2.0' not in html:
-    problems.append("aset inti belum berversi ?v=2.0 di index.html")
+if 'style.css?v=2.1' not in html or 'app.js?v=2.1' not in html:
+    problems.append("aset inti belum berversi ?v=2.1 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
     problems.append("app.js tanpa muat ulang sekali saat SW baru mengambil alih")
-# v2.0 UI Sailfish: pulley menu, geser halaman, indikator titik, ambience.
+# v2.0/v2.1 UI Sailfish: pulley menu, geser halaman, indikator titik, ambience.
 for element_id in ["pulley", "pulley-menu", "pulley-handle",
                    "settings-open-btn", "page-dots"]:
     if f'id="{element_id}"' not in html:
@@ -178,6 +179,24 @@ for marker in ["--accent", ".pulley-item", ".pulley-handle", ".page-dot",
 if "rgba(248,250,252" in css_text or "border-radius:20px" in css_text:
     problems.append("style.css masih memuat kartu putih membulat ala iOS")
 
+
+# v2.1: penjadwal feed, cache per-feed, kamus istilah, isi artikel lengkap,
+# ringkasan RSS bersih, log sumber ringkas, judul mengikuti lokasi.
+for marker in ["fetchAllFeeds", "FEED_CACHE_KEY", "cachedFeedItems",
+               "rss2jsonCooldownUntil", "renderSourceLog", "feed-summary",
+               "fixTranslationTerms", "TERM_FIXES", "소방병원",
+               "cleanDesc", "descState", "fetchArticleText", "r.jina.ai",
+               "cleanMarkdown", "place-title", "document.title"]:
+    if marker not in app and marker not in html:
+        problems.append(f"penanda v2.1 hilang: {marker}")
+if "DAESO · EUMSEONG · GEUMWANG" in html:
+    problems.append("eyebrow masih tulisan tetap DAESO/EUMSEONG/GEUMWANG")
+if 'id="place-title"' not in html:
+    problems.append("judul wilayah dinamis place-title hilang")
+if "Promise.all(FEEDS.map(fetchFeed))" in app:
+    problems.append("feed masih ditembak bersamaan semua (429/503 lapangan)")
+if "(?<=" in app:
+    problems.append("lookbehind regex bisa gagal parse di Safari lama")
 
 node = shutil.which("node")
 if node:
