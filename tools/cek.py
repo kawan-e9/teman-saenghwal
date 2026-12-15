@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '3.9'",
+               "openReader", "APP_VERSION = '4.0'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.9" not in html:
-    problems.append("versi v3.9 tidak tampil di index.html")
+if "v4.0" not in html:
+    problems.append("versi v4.0 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v21" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v21")
+if "teman-saenghwal-v22" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v22")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.9' not in html or 'app.js?v=3.9' not in html:
-    problems.append("aset inti belum berversi ?v=3.9 di index.html")
+if 'style.css?v=4.0' not in html or 'app.js?v=4.0' not in html:
+    problems.append("aset inti belum berversi ?v=4.0 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -224,18 +224,18 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="14"' not in manifest_xml or 'android:versionName="3.9"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 14 / versionName 3.9")
+if 'android:versionCode="15"' not in manifest_xml or 'android:versionName="4.0"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 15 / versionName 4.0")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 14" not in build_sh or "Teman-Saenghwal-v3.9.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.9/versionCode 14")
+if "--version-code 15" not in build_sh or "Teman-Saenghwal-v4.0.apk" not in build_sh:
+    problems.append("build-apk.sh belum 4.0/versionCode 15")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
         problems.append(f"penanda v3.1 hilang di app.js: {marker}")
 for marker in ["scroll-padding-inline:2px", "grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr",
                "grid-template-columns:repeat(4,minmax(0,1fr))",
-               "scroll-padding-bottom", "104px", "float:left;width:100%",
+               "scroll-padding-bottom", "154px", "float:left;width:100%",
                ".action-row.single"]:
     if marker not in css_text:
         problems.append(f"penanda perbaikan UI v3.1 hilang di style.css: {marker}")
@@ -275,7 +275,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.9"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.0"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -380,7 +380,7 @@ for marker in ['id="compact-list"', 'id="compact-count"', "Daftar ringkas",
     if marker not in html:
         problems.append(f"penanda v3.8 hilang di index.html: {marker}")
 for marker in [".compact-row", ".filter-count", "min-height:48px",
-               "padding:10px 12px calc(104px"]:
+               "padding:10px 12px calc(154px"]:
     if marker not in css:
         problems.append(f"penanda v3.8 hilang di style.css: {marker}")
 if "overflow-x:auto;scrollbar-width:none" in css:
@@ -419,7 +419,7 @@ for marker in [".filter-panel", ".filter-label{white-space:nowrap",
         problems.append(f"penanda v3.9 hilang di style.css: {marker}")
 if "setInterval(drawSky, 300000)" in app:
     problems.append("langit masih digambar statis tiap 5 menit; v3.9 beranimasi live")
-if "flex-direction:column;align-items:center;justify-content:center;gap:1px" in css:
+if "display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;\n  padding:5px 2px" in css:
     problems.append("filter masih kartu kotak bertumpuk label+jumlah; v3.9 pil sebaris")
 if problems:
     print("TIDAK LOLOS:")
@@ -427,3 +427,32 @@ if problems:
         print(" -", p)
     sys.exit(1)
 print("LOLOS v3.9 — filter pil ringkas + background cuaca live beranimasi.")
+
+# v4.0: tombol Home + kembali ke atas, strip putih overscroll dibuang.
+for marker in ["home-btn", "back-top-btn", "goHome", "updateQuickNav",
+               "BACK_TOP_AFTER = 650", "forceCloseOverlays",
+               "scrollPageTop", "visualViewport", "canvasH", "offsetY",
+               "history.scrollRestoration = 'manual'"]:
+    if marker not in app:
+        problems.append(f"penanda v4.0 hilang di app.js: {marker}")
+for marker in ['id="home-btn"', 'id="back-top-btn"',
+               'aria-label="Home, kembali ke beranda"',
+               'aria-label="Kembali ke atas"', 'class="quick-nav"']:
+    if marker not in html:
+        problems.append(f"penanda v4.0 hilang di index.html: {marker}")
+for marker in [".quick-nav{", ".quick-nav-btn{", "width:58px;height:58px",
+               "bottom:calc(84px + env(safe-area-inset-bottom))",
+               "height:calc(100lvh + 288px)", "top:-96px",
+               "background:#020a12;color-scheme:dark;overscroll-behavior:none",
+               "overscroll-behavior:none"]:
+    if marker not in css:
+        problems.append(f"penanda v4.0 hilang di style.css: {marker}")
+if "#sky{position:fixed;inset:0;width:100%;height:100%" in css or \
+        "#sky{position:fixed;inset:0;width:100%;height:100%" in html:
+    problems.append("kanvas langit masih inset:0 height:100%; strip putih bawah bisa kembali")
+if problems:
+    print("TIDAK LOLOS:")
+    for p in problems:
+        print(" -", p)
+    sys.exit(1)
+print("LOLOS v4.0 — Home + kembali ke atas, langit menutup lewat tepi bawah.")

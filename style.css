@@ -1,4 +1,4 @@
-/* Teman Saenghwal v3.9 — gabungan tiga arah atas vonis Wahyu:
+/* Teman Saenghwal v4.0 — gabungan tiga arah atas vonis Wahyu:
    1. Bodi mengikuti Kawan E9 yang sudah matang: wadah lebar berpadding
       rapat, kartu liquid-glass squircle 28px, sub-kaca 22px, hero kapsul
       gelap ala Dynamic Island, tab-pill, chip pil, dock bawah kaca,
@@ -26,22 +26,29 @@
   --glass:linear-gradient(150deg,rgba(8,28,42,.52) 0%,rgba(6,22,34,.42) 54%,rgba(8,28,42,.48) 100%);
   --subglass:linear-gradient(150deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.05) 100%);
 }
-html{-webkit-text-size-adjust:100%;overflow-x:clip;scroll-padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+html{
+  -webkit-text-size-adjust:100%;overflow-x:clip;
+  scroll-padding-bottom:calc(154px + env(safe-area-inset-bottom));
+  /* Akar strip putih v3.9: html tidak punya background, jadi area
+     yang baru terbuka saat toolbar Chrome menyusut / overscroll
+     memantulkan warna kanvas bawaan putih. Latar akar wajib gelap. */
+  background:#020a12;color-scheme:dark;overscroll-behavior:none;
+}
 [hidden]{display:none!important}
 body{
-  margin:0;min-height:100dvh;color:var(--ink);
+  margin:0;min-height:100vh;min-height:100dvh;min-height:100lvh;color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;
   -webkit-font-smoothing:antialiased;
   overflow-x:clip;max-width:100vw;
-  overscroll-behavior-y:none;touch-action:manipulation;
+  overscroll-behavior:none;touch-action:manipulation;
   /* Cadangan saja bila kanvas langit gagal: warna sebenarnya digambar
      #sky dari cuaca aktual Open-Meteo, bukan teal yang sama terus. */
+  background-color:#020a12;
   background:linear-gradient(180deg,#0a2c3e 0%,#06202f 48%,#020a12 100%);
-  background-attachment:fixed;
 }
 /* Ambience Sailfish bernapas pelan di atas gradasi, di bawah isi. */
 body::before{
-  content:"";position:fixed;inset:-20% -10% auto;height:70vh;z-index:0;pointer-events:none;
+  content:"";position:fixed;inset:-20% -10% auto;height:70vh;height:70lvh;z-index:0;pointer-events:none;
   background:
     radial-gradient(55% 60% at 82% 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 70%),
     radial-gradient(45% 55% at 8% 12%,rgba(255,255,255,.05),rgba(255,255,255,0) 70%);
@@ -51,7 +58,18 @@ body::before{
   from{opacity:.65;transform:translateY(0) scale(1)}
   to{opacity:1;transform:translateY(14px) scale(1.04)}
 }
-#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+/* Langit live diperpanjang 96px ke atas dan 192px melewati tepi
+   bawah viewport terbesar (lvh). Saat toolbar browser menyusut,
+   viewport visual membesar, atau halaman memantul overscroll,
+   tidak ada celah putih/gray di bawah dock; gradasi langit tetap
+   menutup sampai lewat tepi bawah. */
+#sky{
+  position:fixed;left:0;right:0;top:-96px;z-index:0;pointer-events:none;
+  width:100%;background:#020a12;
+  height:calc(100vh + 288px);
+  height:calc(100dvh + 288px);
+  height:calc(100lvh + 288px);
+}
 /* Bodi Kawan E9: max-w-5xl, padding rapat 14px, ruang bawah untuk dock. */
 .shell{
   position:relative;z-index:1;max-width:1024px;margin:0 auto;
@@ -59,7 +77,7 @@ body::before{
      bawah) agar isi terakhir tidak tertutup dock. */
   /* v3.9: spasi vertikal dirapatkan atas vonis Wahyu (jarak kosong
      terlalu jauh), target sentuh tetap >=48px untuk sarung tangan. */
-  padding:10px 12px calc(104px + env(safe-area-inset-bottom));
+  padding:10px 12px calc(154px + env(safe-area-inset-bottom));
 }
 @media(min-width:640px){.shell{padding-left:16px;padding-right:16px}}
 svg{max-width:100%}
@@ -72,12 +90,12 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 }
 /* Gerakan taktil Kawan E9. */
 .action-btn,.chip,.tab,.mode-segment button,.icon-btn,.btn,.read-btn,
-.dock-btn,.shelf-btn,.alert-item{
+.dock-btn,.shelf-btn,.alert-item,.quick-nav-btn{
   transition:transform 150ms var(--ease),opacity 180ms var(--ease),
     background-color 160ms var(--ease),color 160ms var(--ease);
 }
 .action-btn:active,.chip:active,.tab:active,.mode-segment button:active,
-.icon-btn:active,.btn:active,.read-btn:active,.dock-btn:active,.shelf-btn:active,.alert-item:active{
+.icon-btn:active,.btn:active,.read-btn:active,.dock-btn:active,.shelf-btn:active,.alert-item:active,.quick-nav-btn:active{
   transform:scale(.968);transition-duration:75ms;
 }
 
@@ -408,6 +426,34 @@ h1{margin:6px 0 2px;font-size:30px;line-height:1.08;font-weight:800;letter-spaci
 .dock-btn.spinning svg{animation:spin 1s linear infinite}
 .dock-btn:disabled{opacity:.55;cursor:wait}
 
+/* ---------- Home + kembali ke atas (v4.0) ----------
+   Pil kaca melayang di kanan, 10px di atas dock, tidak menimpa
+   dock. Home selalu terjangkau (termasuk di atas lembar baca);
+   Atas hanya muncul sesudah gulir jauh. Target 58px untuk
+   sarung tangan. Ruang bawah shell/reader 154px membuat isi
+   terakhir bisa digulir sampai bebas dari pil ini dan dock. */
+.quick-nav{
+  position:fixed;z-index:45;
+  right:max(12px,env(safe-area-inset-right),calc((100vw - 1000px) / 2));
+  bottom:calc(84px + env(safe-area-inset-bottom));
+  display:flex;gap:4px;padding:4px;border-radius:999px;
+  background:linear-gradient(155deg,rgba(16,42,60,.82),rgba(6,22,34,.86));
+  backdrop-filter:blur(24px) saturate(200%);
+  -webkit-backdrop-filter:blur(24px) saturate(200%);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 14px 34px rgba(0,0,0,.34);
+}
+.quick-nav-btn{
+  width:58px;height:58px;border:0;border-radius:999px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  background:rgba(255,255,255,.10);color:#fff;
+  font-size:10.5px;font-weight:800;line-height:1.1;
+}
+.quick-nav-btn svg{width:22px;height:22px}
+#home-btn svg{color:var(--accent)}
+#back-top-btn{background:var(--accent);color:var(--accent-ink)}
+.quick-nav-btn:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent)}
+
 /* ---------- Lembar baca bawah iOS (sheet) ---------- */
 body.reader-open{overflow:hidden}
 .reader-backdrop{
@@ -423,7 +469,7 @@ body.reader-open{overflow:hidden}
   -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   color:#fff;border-radius:28px 28px 0 0;
   border:1px solid rgba(255,255,255,.14);border-bottom:0;
-  padding:8px 18px calc(24px + env(safe-area-inset-bottom));
+  padding:8px 18px calc(154px + env(safe-area-inset-bottom));
   background:
     radial-gradient(120% 40% at 88% 0%,rgba(53,208,186,.20),rgba(53,208,186,0) 60%),
     linear-gradient(180deg,#0c2c40 0%,#071e2e 55%,#04141f 100%);
@@ -482,7 +528,7 @@ body.reader-open{overflow:hidden}
   .list{scroll-behavior:auto}
   .icon-btn.spinning svg,.dock-btn.spinning svg{animation:none}
   .action-btn,.chip,.tab,.mode-segment button,.icon-btn,.btn,.read-btn,
-  .dock-btn,.shelf-btn,.alert-item{transition:none}
+  .dock-btn,.shelf-btn,.alert-item,.quick-nav-btn{transition:none}
 }
 
 /* Tombol isi lengkap Papago di lembar baca */

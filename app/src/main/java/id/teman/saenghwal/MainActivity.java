@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.9");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/4.0");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 

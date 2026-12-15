@@ -14,11 +14,12 @@
    ambience Sailfish gelap. Tampilan tetap masuk akal dan tidak meluber
    ke kanan walau style.css lama/gagal termuat dari cache. */
 *{box-sizing:border-box}
+html{background:#020a12;color-scheme:dark;overscroll-behavior:none}
 html,body{overflow-x:clip;max-width:100%}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#0a3542,#061a26 55%,#020a12);color:#fff}
-.shell{max-width:760px;margin:0 auto;padding:10px 12px 104px;position:relative;z-index:1}
+body{margin:0;min-height:100vh;min-height:100lvh;overscroll-behavior:none;font-family:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;background-color:#020a12;background:linear-gradient(180deg,#0a3542,#061a26 55%,#020a12);color:#fff}
+.shell{max-width:760px;margin:0 auto;padding:10px 12px calc(154px + env(safe-area-inset-bottom));position:relative;z-index:1}
 [hidden]{display:none!important}
-#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#sky{position:fixed;left:0;right:0;top:-96px;width:100%;height:calc(100vh + 288px);height:calc(100dvh + 288px);height:calc(100lvh + 288px);z-index:0;pointer-events:none;background:#020a12}
 svg{width:24px;height:24px;flex:0 0 auto}
 .weather-icon{width:52px;height:52px}
 .hero,.alert-zone,.card,.settings,.sources{background:rgba(10,32,48,.62);border:1px solid rgba(255,255,255,.14);border-radius:24px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
@@ -44,11 +45,14 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .shelf-btn{width:44px;height:44px;border-radius:999px;border:0;background:rgba(255,255,255,.12);color:#fff}
 .dock{position:fixed;left:12px;right:12px;bottom:8px;max-width:520px;margin:0 auto;display:flex;gap:4px;padding:6px;border-radius:999px;background:rgba(8,28,42,.88);z-index:30}
 .dock-btn{flex:1 1 0;min-height:54px;border:0;border-radius:999px;background:none;color:#fff;font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.quick-nav{position:fixed;z-index:45;right:max(12px,env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(6,24,36,.78);border:1px solid rgba(255,255,255,.16)}
+.quick-nav-btn{width:58px;height:58px;border:0;border-radius:999px;background:rgba(255,255,255,.10);color:#fff;font:inherit;font-size:10.5px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer}
+.quick-nav-btn svg{width:22px;height:22px}
 .reader{position:fixed;left:0;right:0;bottom:0;max-height:92dvh;overflow-y:auto;overflow-x:clip;background:#0a2436;border-radius:28px 28px 0 0;padding:14px 20px 36px;z-index:21;overflow-wrap:anywhere}
 .reader-backdrop{position:fixed;inset:0;background:rgba(2,10,18,.66);z-index:20}
 .app-version{color:rgba(255,255,255,.55);font-size:12px;margin:12px 0 0}
 </style>
-<link rel="stylesheet" href="./style.css?v=3.9">
+<link rel="stylesheet" href="./style.css?v=4.0">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -69,7 +73,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
       <span class="meta-pill" id="clock">--:--</span>
       <span class="meta-pill" id="today"></span>
       <span id="net-badge" class="badge meta-pill">Memuat…</span>
-      <span class="meta-pill version-pill" id="version-pill">v3.9</span>
+      <span class="meta-pill version-pill" id="version-pill">v4.0</span>
     </div>
     <section class="weather" aria-label="Cuaca hari ini">
       <div class="weather-text">
@@ -196,9 +200,9 @@ svg{width:24px;height:24px;flex:0 0 auto}
     <p>Berita diambil dari <strong>Google News RSS dan Naver News</strong> sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Berita Naver ditambahkan untuk wilayah aktif, keselamatan, dan cuaca (profil Korea) serta kategori nasional Korea; kategori Cuaca &amp; peringatan punya feed khusus wilayah induk dan wilayah luas, dan batas 100 kartu mencadangkan tempat per kategori agar berita PMI/cuaca yang lebih jarang tidak terpotong berita lokal hari ini; hasil Google dan Naver digabung, judul yang mirip didedupe, dan tiap kartu ditandai sumbernya Google atau Naver. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, berita Google dan Naver diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis yang diuji hidup: RSS Google lewat corsproxy.link/corsproxy.net (rss2json cadangan), Naver lewat cors.tools/proxy.cors.dev, diadu berjenjang dan hasil parsial langsung tampil — proksi itu tetap bisa kena batas, dan feed yang gagal memakai hasil terakhirnya dari cache HP, jadi daftar tidak kosong total selama ada satu feed yang berhasil. Cuaca dan pencarian tempat dari Open-Meteo: kondisi saat ini (kode cuaca, tutupan awan, hujan/salju, angin dan hembusannya, matahari terbit/terbenam) diambil ulang tiap sekitar 10 menit, saat aplikasi kembali terlihat, saat lokasi/wilayah berubah, dan saat muat ulang manual; jam pembaruannya tampil di kartu cuaca, dan background langit beranimasi mengikuti kondisi aktual itu (awan bergerak, hujan miring searah angin, salju melayang, kabut berlapis, kilat badai samar, matahari/bulan mengikuti jam). Cache cuaca lama hanya cadangan berlabel waktu, tidak menyamar live. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
     <p>Judul dan isi diterjemahkan mesin tanpa kunci dengan <strong>Papago (Naver) sebagai utama</strong>, lalu MyMemory (kuota anonim terbatas per hari), dan Google Translate hanya cadangan terakhir. Di APK, Papago diambil native oleh aplikasi; di web, Papago tidak mengizinkan panggilan langsung dari browser (tidak ada izin CORS), jadi panggilan yang sama dilewatkan proksi corsproxy.link yang terbukti mengizinkannya — web pun memakai Papago beneran. Tombol <strong>Terjemahkan isi lengkap (Papago)</strong> di lembar baca mengambil isi artikel dan menerjemahkannya per paragraf di dalam aplikasi, bukan judul saja. Kamus istilah resmi tetap memperbaiki nama lembaga yang sering keliru diterjemahkan mesin. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel terperinci yang diambil dari halaman media aslinya (di APK native, di web lewat proksi yang terbukti; tautan Google News dicarikan judul yang sama di Naver agar dapat tautan media langsung) dan diterjemahkan Papago per paragraf agar tidak terpotong pendek; bila isi artikel tetap tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami.</p>
-    <p>Teman Saenghwal v3.9 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v4.0 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v3.9</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v4.0</p>
 </div>
 
 <nav class="dock" aria-label="Navigasi cepat">
@@ -213,6 +217,17 @@ svg{width:24px;height:24px;flex:0 0 auto}
   <button id="dock-settings" class="dock-btn" type="button">
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h4M12 16h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
     <span>Pengaturan</span>
+  </button>
+</nav>
+
+<nav class="quick-nav" aria-label="Navigasi halaman">
+  <button id="home-btn" class="quick-nav-btn" type="button" aria-label="Home, kembali ke beranda" title="Home">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 10v9h11v-9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 19v-5h4v5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Home</span>
+  </button>
+  <button id="back-top-btn" class="quick-nav-btn" type="button" aria-label="Kembali ke atas" title="Kembali ke atas" hidden>
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="m6 11 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Atas</span>
   </button>
 </nav>
 
@@ -254,6 +269,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=3.9"></script>
+<script src="./app.js?v=4.0"></script>
 </body>
 </html>

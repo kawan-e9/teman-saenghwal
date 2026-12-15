@@ -26,6 +26,39 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v4.0 — tombol Home + kembali ke atas, strip putih overscroll dibuang
+
+Vonis lapangan video v3.9: sesudah menggulir daftar ringkas jauh
+ke bawah, tidak ada jalan cepat kembali, dan di bawah dock muncul
+area putih/gray yang terangkat saat halaman digeser.
+
+- **Home + Atas:** pil kaca melayang di kanan, 10px di atas dock,
+  target sentuh 58px untuk sarung tangan. Home selalu terjangkau
+  (termasuk di atas lembar baca): menutup lembar baca/pengaturan
+  yang terbuka, mengembalikan filter wilayah dan kategori ke
+  Semua, lalu gulir halus ke atas. Tombol Atas muncul sesudah
+  gulir jauh (>650px) dan mengembalikan guliran ke atas dengan
+  halus (langsung bila prefers-reduced-motion). Ruang bawah
+  halaman dan lembar baca diperbesar agar isi terakhir bisa
+  digulir sampai bebas dari pil ini dan dock.
+- **Strip putih:** akarnya html tanpa background dan kanvas langit
+  fixed setinggi viewport awal. Saat toolbar Chrome menyusut,
+  viewport visual membesar dan area baru di bawah dock tidak
+  tertutup langit, sehingga warna kanvas bawaan putih/gray
+  terlihat dan isi halaman tampak terangkat di atasnya.
+  Sekarang html berlatar gelap dengan color-scheme dark,
+  overscroll-behavior none di html/body, dan kanvas langit
+  diperpanjang 96px ke atas serta 192px melewati tepi bawah
+  viewport terbesar (100lvh + 288px); bitmap mengikuti kotak
+  CSS dan gambar digeser agar langit live menutup penuh sampai
+  lewat tepi bawah dalam keadaan apa pun, termasuk gulir mentok
+  bawah dan tarik overscroll. Perubahan viewport visual
+  (toolbar menyusut) menggambar ulang langit.
+
+Versi 4.0, cache service worker `teman-saenghwal-v22`, aset
+`?v=4.0`, APK versionCode 15 (build-apk.sh diperbarui, APK
+dibangun agen utama).
+
 ## v3.9 — filter pil ringkas, background cuaca live beranimasi
 
 Vonis lapangan v3.8: kartu filter masih jelek, kotak besar, label

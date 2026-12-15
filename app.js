@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.9 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v4.0 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.9';
+  var APP_VERSION = '4.0';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -426,7 +426,7 @@
    'reader-desc-status', 'reader-source', 'reader-papago', 'reader-papago-web', 'app-version',
    'settings-open-btn', 'settings-panel', 'shell', 'place-title',
    'shelf-counter', 'shelf-prev', 'shelf-next', 'compact-list', 'compact-count',
-   'dock-refresh', 'dock-locate', 'dock-settings']
+   'dock-refresh', 'dock-locate', 'dock-settings', 'home-btn', 'back-top-btn']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -1693,14 +1693,27 @@
   function drawSkyFrame(nowMs, snap) {
     var c = document.getElementById('sky');
     if (!c) return;
-    var W = window.innerWidth || 360, H = window.innerHeight || 640;
+    /* Kanvas CSS diperpanjang melewati tepi atas/bawah viewport
+       terbesar (100lvh + 288px). Bitmap mengikuti kotak CSS itu,
+       sedangkan gambar langit memakai tinggi viewport visual dan
+       digeser 96px, jadi strip yang terbuka saat toolbar Chrome
+       menyusut atau overscroll tetap tertutup gradasi langit,
+       bukan putih bawaan browser. */
+    var vv = window.visualViewport;
+    var viewW = Math.max(window.innerWidth || 360,
+      vv ? vv.width : 0, document.documentElement.clientWidth || 0);
+    var H = Math.max(window.innerHeight || 640,
+      vv ? vv.height : 0, document.documentElement.clientHeight || 0);
+    var W = Math.ceil(Math.max(viewW, c.clientWidth || 0));
+    var canvasH = Math.ceil(Math.max(H, c.clientHeight || 0));
+    var offsetY = clamp(Math.round((canvasH - H) / 3), 0, 120);
     var dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
-      c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(canvasH * dpr)) {
+      c.width = Math.round(W * dpr); c.height = Math.round(canvasH * dpr);
     }
     var x = c.getContext('2d');
     if (!x) return;
-    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.setTransform(dpr, 0, 0, dpr, 0, offsetY * dpr);
     if (!skyParticles) initSkyParticles();
     var w = weatherState;
     var cond = weatherCondition(w);
@@ -1725,12 +1738,12 @@
     var windX = -Math.sin(windRad), windY = Math.cos(windRad);
     var windSpeed = clamp((wind + gust) / 2 / 90, 0.04, 0.55);
 
-    var g = x.createLinearGradient(0, 0, 0, H);
+    var g = x.createLinearGradient(0, -offsetY, 0, canvasH - offsetY);
     g.addColorStop(0, rgba(pal.top, 1));
     g.addColorStop(0.52, rgba(pal.mid, 1));
     g.addColorStop(1, rgba(pal.bottom, 1));
     x.fillStyle = g;
-    x.fillRect(0, 0, W, H);
+    x.fillRect(0, -offsetY, W, canvasH);
 
     var progress = sunMoonProgress(w, mins, phase);
     var sx = W * (0.10 + 0.80 * progress);
@@ -1741,7 +1754,7 @@
     horizon.addColorStop(0, rgba(pal.glow, horizonAlpha));
     horizon.addColorStop(1, rgba(pal.glow, 0));
     x.fillStyle = horizon;
-    x.fillRect(0, 0, W, H);
+    x.fillRect(0, -offsetY, W, canvasH);
 
     /* Bintang hanya malam yang cukup cerah. */
     var starAlpha = phase === 'night'
@@ -1765,7 +1778,7 @@
     glow.addColorStop(0, rgba(pal.glow, (phase === 'night' ? 0.20 : 0.36) * bodyAlpha));
     glow.addColorStop(1, rgba(pal.glow, 0));
     x.fillStyle = glow;
-    x.fillRect(0, 0, W, H);
+    x.fillRect(0, -offsetY, W, canvasH);
     if (phase === 'night') {
       x.fillStyle = 'rgba(243,236,216,' + (0.94 * bodyAlpha).toFixed(3) + ')';
       x.beginPath(); x.arc(sx, sy, 16, 0, 7); x.fill();
@@ -1869,7 +1882,7 @@
       var seed = Math.abs(Math.sin(cycle * 91.7)) ;
       if (seed > 0.38 && frac < 0.045) {
         x.fillStyle = 'rgba(214,224,255,' + (0.16 * (1 - frac / 0.045)).toFixed(3) + ')';
-        x.fillRect(0, 0, W, H);
+        x.fillRect(0, -offsetY, W, canvasH);
         var bx = W * (0.22 + seed * 0.56), by = H * 0.10;
         x.strokeStyle = 'rgba(235,240,255,0.62)';
         x.lineWidth = 2;
@@ -1887,7 +1900,7 @@
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(0,0,0,0.24)');
     x.fillStyle = vig;
-    x.fillRect(0, 0, W, H);
+    x.fillRect(0, -offsetY, W, canvasH);
     document.documentElement.setAttribute('data-sky-phase', phase);
     document.documentElement.setAttribute('data-sky-condition', cond.kind);
   }
@@ -2546,6 +2559,10 @@
      browser menutup lembar baca atau panel pengaturan yang sedang
      terbuka, bukan keluar aplikasi (vonis lapangan v2.x). */
   var overlayStack = [], ignoreNextPop = false;
+  /* Gulir diatur aplikasi sendiri: pemulihan gulir bawaan browser
+     saat history mundur bisa melawan tombol Home (posisi lama
+     dipulihkan sesudah gulir ke atas dimulai). */
+  try { history.scrollRestoration = 'manual'; } catch (e) {}
   function pushOverlay(name) {
     if (overlayStack[overlayStack.length - 1] === name) return;
     overlayStack.push(name);
@@ -2578,6 +2595,7 @@
     els.reader.hidden = false;
     els['reader-backdrop'].hidden = false;
     document.body.classList.add('reader-open');
+    updateQuickNav();
     els.reader.scrollTop = 0;
     pushOverlay('reader');
     try { els['reader-close'].focus({ preventScroll: true }); } catch (e) { els['reader-close'].focus(); }
@@ -2679,6 +2697,7 @@
     els.reader.hidden = true;
     els['reader-backdrop'].hidden = true;
     document.body.classList.remove('reader-open');
+    updateQuickNav();
   }
   function closeReader() {
     if (els.reader.hidden) return;
@@ -2699,6 +2718,53 @@
     var panel = els['settings-panel'];
     if (!panel || !panel.open) return;
     requestCloseOverlay('settings', function () { panel.open = false; });
+  }
+
+  /* ---------- Home + kembali ke atas (v4.0) ----------
+     Pil melayang di atas dock: Home selalu terjangkau termasuk
+     saat lembar baca terbuka, Atas muncul sesudah gulir jauh.
+     Home menutup lembar baca/pengaturan, mengembalikan filter
+     wilayah + kategori ke Semua, lalu gulir halus ke atas. */
+  var BACK_TOP_AFTER = 650;
+  function updateQuickNav() {
+    var btn = els['back-top-btn'];
+    if (!btn) return;
+    var readerOpen = els.reader && !els.reader.hidden;
+    btn.hidden = readerOpen || window.scrollY <= BACK_TOP_AFTER;
+  }
+  function scrollPageTop() {
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+  }
+  function forceCloseOverlays() {
+    var entries = overlayStack.length;
+    overlayStack = [];
+    hideReader();
+    var panel = els['settings-panel'];
+    if (panel && panel.open) panel.open = false;
+    if (entries) {
+      /* Entri history overlay dibersihkan sekali; popstate-nya
+         diabaikan karena overlay sudah ditutup sinkron di atas. */
+      ignoreNextPop = true;
+      try { history.go(-entries); } catch (e) { ignoreNextPop = false; }
+    }
+    return entries;
+  }
+  function goHome() {
+    var entries = forceCloseOverlays();
+    state.region = 'semua';
+    state.cat = 'semua';
+    document.querySelectorAll('[data-cat]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-cat') === 'semua');
+    });
+    render();
+    if (els.list) els.list.scrollLeft = 0;
+    updateShelfCounter();
+    /* Bila ada entri overlay yang dibersihkan, gulir sesudah
+       traversal history selesai agar tidak dilawan pemulihan
+       posisi gulir lama. */
+    if (entries) setTimeout(scrollPageTop, 90);
+    else scrollPageTop();
+    updateQuickNav();
   }
 
   /* ---------- Peringatan darurat ----------
@@ -3416,6 +3482,25 @@
   if (els['dock-settings']) els['dock-settings'].addEventListener('click', openSettingsPanel);
   if (els['dock-refresh']) els['dock-refresh'].addEventListener('click', function () { refresh(true); });
   if (els['dock-locate']) els['dock-locate'].addEventListener('click', useMyLocation);
+  if (els['home-btn']) els['home-btn'].addEventListener('click', goHome);
+  if (els['back-top-btn']) els['back-top-btn'].addEventListener('click', function () {
+    scrollPageTop();
+    /* Tombol ini menyembunyi sesudah sampai atas; fokus dipindah
+       ke Home agar tidak hilang ke body. */
+    if (els['home-btn']) {
+      try { els['home-btn'].focus({ preventScroll: true }); }
+      catch (e) { els['home-btn'].focus(); }
+    }
+  });
+  var quickNavTicking = false;
+  window.addEventListener('scroll', function () {
+    if (quickNavTicking) return;
+    quickNavTicking = true;
+    requestAnimationFrame(function () {
+      quickNavTicking = false;
+      updateQuickNav();
+    });
+  }, { passive: true });
   /* Panel pengaturan yang dibuka/ditutup manual lewat summary ikut
      tumpukan history, agar tombol kembali menutupnya, bukan keluar. */
   if (els['settings-panel']) {
@@ -3488,7 +3573,14 @@
   });
   window.addEventListener('online', function () { render(); loadWeather(true); });
   window.addEventListener('offline', render);
-  window.addEventListener('resize', function () { drawSkyFrame(performance.now(), false); startSky(); });
+  window.addEventListener('resize', function () {
+    drawSkyFrame(performance.now(), false); startSky(); updateQuickNav();
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () {
+      drawSkyFrame(performance.now(), false); startSky(); updateQuickNav();
+    });
+  }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { stopSky(); return; }
     startSky();
@@ -3522,6 +3614,7 @@
     reverseGeocode: reverseGeocode, alertItems: alertItems,
     openReader: openReader, closeReader: closeReader,
     openSettingsPanel: openSettingsPanel, closeSettingsPanel: closeSettingsPanel,
+    goHome: goHome, scrollPageTop: scrollPageTop, updateQuickNav: updateQuickNav,
     setRegion: setRegion, scrollShelf: scrollShelf, dedupe: dedupe,
     fixTranslationTerms: fixTranslationTerms, renderDiag: renderDiag,
     detectKeywords: detectKeywords,
@@ -3530,6 +3623,7 @@
     weatherSource: function () { return weatherSource; },
     loadWeather: loadWeather, regionShortLabel: regionShortLabel };
   applySettingsToUi();
+  updateQuickNav();
   tickClock(); setInterval(tickClock, 30000);
   startSky();
   loadCache(); render();
