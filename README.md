@@ -26,6 +26,24 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.4 — penjadwal feed tidak boleh membuang hasil parsial
+
+Vonis lapangan 15 Des 2026 pukul 10.10 (web) dan 10.14 (APK): diagnosis
+"1/3 feed gagal" tetapi kartu tetap "Berita belum terambil". Akar masalahnya
+bug logika, bukan jaringan: masa dingin rss2json melempar error secara
+sinkron dari `run()`, lemparan itu lolos dari `.catch` tryNext, membunuh
+seluruh penjadwal feed di tengah (log hanya 3 dari 15 feed), dan hasil feed
+yang sudah berhasil ikut dibuang karena `Promise.all` reject. Di APK pola
+yang sama terjadi sesudah jalur native gagal di sebagian feed lalu rss2json
+kena 429. v3.4: `run()` selalu dibungkus promise, masa dingin rss2json
+menjadi rejection, satu feed gagal tidak membunuh penjadwal, hasil parsial
+langsung tampil begitu ada berita, dan diagnosis selalu tampil bila daftar
+kosong (web dan APK) dengan hitungan berhasil/cache/gagal. Proksi web:
+corsproxy.io dan cors.lol dibuang (terbukti 401 butuh kunci), corsproxy.link
+ditambahkan di depan untuk RSS Google (diuji langsung: RSS asli, ACAO *,
+dua kueri berhasil; untuk Naver menjawab 403 sehingga hanya cadangan
+terakhir). APK versionCode 9.
+
 ## v3.3 — perbaikan berita kosong di APK + kotak tempel dibuang
 
 Vonis lapangan 15 Des 2026 pukul 10.04: sesudah v3.1/v3.2 berita di APK

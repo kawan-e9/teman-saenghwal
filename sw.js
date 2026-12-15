@@ -5,11 +5,11 @@
    tidak pernah tercampur style.css/app.js lama dari cache — campuran itu
    yang membuat tampilan rusak di HP (tombol polos, ikon SVG raksasa).
    Cache hanya cadangan offline. */
-var CACHE = 'teman-saenghwal-v15';
+var CACHE = 'teman-saenghwal-v16';
 /* Hanya aset yang benar-benar ada di repo (teks): ikon PNG tidak ikut
    terpush ke GitHub, dan satu aset 404 membuat cache.addAll gagal total
    sehingga PWA tidak bisa diinstal. Ikon instal memakai icon.svg. */
-var ASSETS = ['./index.html', './style.css?v=3.3', './app.js?v=3.3', './manifest.json', './icon.svg'];
+var ASSETS = ['./index.html', './style.css?v=3.4', './app.js?v=3.4', './manifest.json', './icon.svg'];
 var CORE = /\/(index\.html|style\.css|app\.js)$/;
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

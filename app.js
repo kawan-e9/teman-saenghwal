@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.3 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.4 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -30,7 +30,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.3';
+  var APP_VERSION = '3.4';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -576,14 +576,13 @@
          sama seperti RSS. Proksi itu rapuh (terbukti 401/408/522 dari
          sandbox); feed Naver yang gagal memakai cache terakhirnya dan
          berita Google tetap tampil, tidak mengosongkan daftar. */
+      /* corsproxy.io dan cors.lol dibuang v3.4: terbukti menjawab
+         401 butuh kunci API. corsproxy.link terbukti hidup untuk RSS
+         Google (ACAO *), untuk Naver menjawab 403 saat diuji, jadi
+         ditaruh terakhir sebagai cadangan saja. */
       attempts = attempts.concat([
         { name: 'AllOrigins', run: function () {
             return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 8000)
-              .then(function (r) { return r.text(); })
-              .then(function (t) { return parseNaverItems(t, feed); });
-          } },
-        { name: 'corsproxy.io', run: function () {
-            return timeoutFetch('https://corsproxy.io/?url=' + encodeURIComponent(rss), 8000)
               .then(function (r) { return r.text(); })
               .then(function (t) { return parseNaverItems(t, feed); });
           } },
@@ -592,15 +591,30 @@
               .then(function (r) { return r.text(); })
               .then(function (t) { return parseNaverItems(t, feed); });
           } },
-        { name: 'cors.lol', run: function () {
-            return timeoutFetch('https://api.cors.lol/?url=' + encodeURIComponent(rss), 8000)
+        { name: 'corsproxy.link', run: function () {
+            return timeoutFetch('https://corsproxy.link/?url=' + encodeURIComponent(rss), 8000)
               .then(function (r) { return r.text(); })
               .then(function (t) { return parseNaverItems(t, feed); });
           } }
       ]);
     } else attempts = attempts.concat([
+      /* corsproxy.link diuji langsung 15 Des 2026: RSS Google asli
+         17.027B, ACAO *, dua kueri dan pengulangan berhasil.
+         corsproxy.io/cors.lol dibuang: 401 butuh kunci API. */
+      { name: 'corsproxy.link', run: function () {
+          return timeoutFetch('https://corsproxy.link/?url=' + encodeURIComponent(rss), 8000)
+            .then(function (r) { return r.text(); })
+            .then(function (t) { return parseXmlItems(t, feed); });
+        } },
       { name: 'rss2json', run: function () {
-          if (Date.now() < rss2jsonCooldownUntil) throw new Error('HTTP 429 (masa dingin)');
+          /* JANGAN throw sinkron di sini: lemparan sinkron dari run()
+             lolos dari .catch tryNext, membunuh seluruh penjadwal feed
+             dan membuang hasil feed yang sudah berhasil (akar bug
+             lapangan 10.10, diagnosis "1/3 feed gagal" tetapi daftar
+             kosong). Selalu kembalikan promise yang reject. */
+          if (Date.now() < rss2jsonCooldownUntil) {
+            return Promise.reject(new Error('HTTP 429 (masa dingin)'));
+          }
           return timeoutFetch('https://api.rss2json.com/v1/api.json?rss_url=' +
               encodeURIComponent(rss) + '&count=10', 6000)
             .then(function (r) { return r.json(); })
@@ -617,26 +631,20 @@
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
-      { name: 'corsproxy.io', run: function () {
-          return timeoutFetch('https://corsproxy.io/?url=' + encodeURIComponent(rss), 6000)
-            .then(function (r) { return r.text(); })
-            .then(function (t) { return parseXmlItems(t, feed); });
-        } },
       { name: 'Codetabs', run: function () {
           return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 6000)
-            .then(function (r) { return r.text(); })
-            .then(function (t) { return parseXmlItems(t, feed); });
-        } },
-      { name: 'cors.lol', run: function () {
-          return timeoutFetch('https://api.cors.lol/?url=' + encodeURIComponent(rss), 6000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } }
     ]);
     var errors = [];
     function tryNext(i, retried) {
-      if (i >= attempts.length) throw new Error(errors.join('; '));
-      return attempts[i].run().then(function (items) {
+      if (i >= attempts.length) return Promise.reject(new Error(errors.join('; ')));
+      /* Promise.resolve().then(run): lemparan sinkron apa pun dari
+         run() menjadi rejection yang tertangkap .catch di bawah,
+         bukan membunuh penjadwal (bug v3.3). */
+      return Promise.resolve().then(function () { return attempts[i].run(); })
+        .then(function (items) {
         if (!items.length) throw new Error('kosong');
         state.feedLog.push({ label: feed.label, ok: true, via: attempts[i].name, count: items.length });
         saveFeedCacheEntry(feed, items);
@@ -676,11 +684,11 @@
   /* Penjadwal feed: prioritas darurat/wilayah dulu, maksimal 2 feed
      bersamaan, jeda antar-mulai agar proksi gratis tidak dihantam.
      Cache segar dipakai tanpa jaringan kecuali muat ulang manual. */
-  function fetchAllFeeds(force) {
+  function fetchAllFeeds(force, onProgress) {
     var feeds = FEEDS.slice().sort(function (a, b) {
       return (a.priority || 9) - (b.priority || 9);
     });
-    var groups = new Array(feeds.length);
+    var groups = feeds.map(function () { return []; });
     var queue = [];
     feeds.forEach(function (feed, i) {
       var fresh = force ? null : cachedFeedItems(feed, FEED_FRESH_MS);
@@ -695,17 +703,30 @@
       if (idx >= queue.length) return Promise.resolve();
       var i = queue[idx++];
       var started = Date.now();
-      return fetchFeed(feeds[i]).then(function (items) {
-        groups[i] = items;
-        var wait = Math.max(0, 650 - (Date.now() - started));
-        return delay(wait).then(worker);
-      });
+      /* Satu feed gagal total tidak boleh membunuh penjadwal dan
+         membuang hasil feed lain yang sudah berhasil: tangkap di
+         sini, catat, lanjut ke feed berikutnya. Hasil parsial
+         langsung dilaporkan agar kartu tampil begitu ada berita. */
+      return Promise.resolve().then(function () { return fetchFeed(feeds[i]); })
+        .then(function (items) { groups[i] = items || []; })
+        .catch(function (e) {
+          groups[i] = [];
+          state.feedLog.push({ label: feeds[i].label, ok: false,
+            error: 'penjadwal: ' + (e && e.message ? e.message : String(e)) });
+        })
+        .then(function () {
+          if (onProgress) { try { onProgress(groups); } catch (e) {} }
+          var wait = Math.max(0, 650 - (Date.now() - started));
+          return delay(wait).then(worker);
+        });
     }
     var workers = [];
     for (var w = 0; w < Math.min(2, queue.length); w++) {
       workers.push(delay(w * 650).then(worker));
     }
-    return Promise.all(workers).then(function () { return groups; });
+    if (onProgress) { try { onProgress(groups); } catch (e) {} }
+    return Promise.all(workers).then(function () { return groups; },
+      function () { return groups; });
   }
 
   function detectRegion(text, fallback) {
@@ -1354,10 +1375,9 @@
   }
   function fetchViaProxies(url) {
     var attempts = [
+      'https://corsproxy.link/?url=' + encodeURIComponent(url),
       'https://api.allorigins.win/raw?url=' + encodeURIComponent(url),
-      'https://corsproxy.io/?url=' + encodeURIComponent(url),
-      'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url),
-      'https://api.cors.lol/?url=' + encodeURIComponent(url)
+      'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url)
     ];
     function tryNext(i) {
       if (i >= attempts.length) throw new Error('semua proksi artikel gagal');
@@ -1731,8 +1751,15 @@
     if (!el) return;
     var log = state.feedLog || [];
     var failed = log.filter(function (e) { return !e.ok && !e.stale; });
-    if (!failed.length || state.attempting ||
-        (state.items.length && failed.length <= log.length / 2)) {
+    var okCount = log.filter(function (e) { return e.ok; }).length;
+    var staleCount = log.filter(function (e) { return e.stale; }).length;
+    /* Diagnosis SELALU tampil bila daftar kosong dan pengambilan
+       selesai, di web maupun APK, walau tidak ada feed yang tercatat
+       gagal (mis. penjadwal mati sebelum mencatat). Bila berita
+       tampil, hanya tampil bila mayoritas feed gagal. */
+    var listEmpty = !filtered().length;
+    if (state.attempting ||
+        (!listEmpty && (!failed.length || failed.length <= log.length / 2))) {
       el.hidden = true; el.textContent = ''; return;
     }
     var seen = {}, parts = [];
@@ -1750,8 +1777,10 @@
     el.hidden = false;
     el.textContent = 'Diagnosis v' + APP_VERSION + ' · ' +
       (IS_APK ? 'APK native' : 'Web') + ' · origin ' +
-      (location.hostname || 'file') + ' · ' + failed.length + '/' + log.length +
-      ' feed gagal' + (parts.length ? ' — ' + parts.join(' · ') : '');
+      (location.hostname || 'file') + ' · ' + okCount + ' berhasil · ' +
+      staleCount + ' cache · ' + failed.length + '/' + log.length +
+      ' feed gagal · ' + state.items.length + ' berita terambil' +
+      (parts.length ? ' — ' + parts.join(' · ') : '');
   }
   function renderSourceLog() {
     var log = state.feedLog || [];
@@ -1872,7 +1901,16 @@
       activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
     state.feedLog = [];
     loadWeather();
-    return fetchAllFeeds(!!force).then(function (groups) {
+    var gotPartial = false;
+    return fetchAllFeeds(!!force, function (groups) {
+      var partial = dedupe([].concat.apply([], groups));
+      if (partial.length) {
+        gotPartial = true;
+        state.items = partial;
+        state.fromCache = false;
+        render();
+      }
+    }).then(function (groups) {
       var all = dedupe([].concat.apply([], groups));
       if (!all.length) {
         state.lastAttemptFailed = true;
@@ -1895,7 +1933,8 @@
       return null;
     }).catch(function () {
       state.lastAttemptFailed = true;
-      if (!loadCache()) state.items = [];
+      if (gotPartial && state.items.length) { /* parsial tetap tampil */ }
+      else if (!loadCache()) state.items = [];
       saveCache();
       render();
     }).then(function () {

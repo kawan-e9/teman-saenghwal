@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "libretranslate.de", "openReader", "APP_VERSION = '3.3'",
+               "libretranslate.de", "openReader", "APP_VERSION = '3.4'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.3" not in html:
-    problems.append("versi v3.3 tidak tampil di index.html")
+if "v3.4" not in html:
+    problems.append("versi v3.4 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v15" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v15")
+if "teman-saenghwal-v16" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v16")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.3' not in html or 'app.js?v=3.3' not in html:
-    problems.append("aset inti belum berversi ?v=3.3 di index.html")
+if 'style.css?v=3.4' not in html or 'app.js?v=3.4' not in html:
+    problems.append("aset inti belum berversi ?v=3.4 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -224,11 +224,11 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="8"' not in manifest_xml or 'android:versionName="3.3"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 8 / versionName 3.3")
+if 'android:versionCode="9"' not in manifest_xml or 'android:versionName="3.4"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 9 / versionName 3.4")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 8" not in build_sh or "Teman-Saenghwal-v3.3.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.3/versionCode 8")
+if "--version-code 9" not in build_sh or "Teman-Saenghwal-v3.4.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.4/versionCode 9")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
@@ -274,7 +274,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.3"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.4"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -290,6 +290,23 @@ if node:
 else:
     print("catatan: node tidak ada, sintaks JS tidak diperiksa")
 
+if problems:
+    print("TIDAK LOLOS:")
+    for p in problems:
+        print(" -", p)
+    sys.exit(1)
+
+# v3.4: akar bug "1/3 feed gagal tetapi daftar kosong" — lemparan sinkron
+# masa dingin rss2json membunuh penjadwal dan membuang hasil parsial.
+for marker in ["corsproxy.link", "Promise.reject(new Error('HTTP 429 (masa dingin)'))",
+               "gotPartial", "onProgress", "listEmpty"]:
+    if marker not in app:
+        problems.append(f"penanda v3.4 hilang di app.js: {marker}")
+if "throw new Error('HTTP 429 (masa dingin)')" in app:
+    problems.append("rss2json masa dingin masih throw sinkron; penjadwal bisa mati")
+for dead in ["https://corsproxy.io/", "https://api.cors.lol/"]:
+    if dead in app:
+        problems.append(f"proksi 401 masih dipakai: {dead}")
 if problems:
     print("TIDAK LOLOS:")
     for p in problems:
