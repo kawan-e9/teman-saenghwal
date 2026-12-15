@@ -27,25 +27,50 @@ import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Teman Saenghwal — WebView wrapper around assets/index.html.
- * Berita, cuaca, dan terjemahan diambil aplikasi web dari internet;
- * data tersimpan tetap di perangkat (WebView localStorage).
+ * Teman Saenghwal — WebView wrapper.
+ *
+ * Bug lapangan v3.0: aset dimuat dari file:///android_asset/index.html,
+ * sehingga origin halaman adalah file:// (Origin: null untuk fetch).
+ * Cuaca Open-Meteo lolos, tetapi jalur berita lewat proksi publik gagal
+ * semua di APK padahal versi web (origin https) beritanya keluar.
+ *
+ * Perbaikan v3.1, pola WebViewAssetLoader tanpa dependensi AndroidX:
+ * aset disajikan sendiri lewat shouldInterceptRequest pada origin
+ * https://appassets.androidplatform.net/assets/... sehingga halaman
+ * punya origin https yang sah (localStorage, geolocation, dan fetch
+ * CORS berperilaku sama seperti web), dan RSS Google News diambil
+ * native lewat endpoint /proxy?url=... di origin yang sama —
+ * HttpURLConnection tidak terikat CORS dan tidak ikut kuota proksi
+ * publik (rss2json anonim cepat kena 429, proksi lain 401/timeout).
+ * Endpoint proksi hanya mengizinkan RSS news.google.com.
+ * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
 public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
     private static final int REQ_LOCATION = 1003;
+    static final String ASSET_HOST = "appassets.androidplatform.net";
+    static final String BASE_URL = "https://" + ASSET_HOST + "/assets/index.html";
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private String pendingFileName;
@@ -68,9 +93,14 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setGeolocationEnabled(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
-        settings.setAllowFileAccessFromFileURLs(true);
+        // Aset disajikan lewat origin https appassets, bukan file://:
+        // akses file dimatikan agar origin halaman tidak kembali null.
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setSupportZoom(true);
@@ -79,11 +109,28 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/1.4");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/3.1");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri != null && ASSET_HOST.equals(uri.getHost())) {
+                    String path = uri.getPath() == null ? "" : uri.getPath();
+                    if ("/proxy".equals(path)) {
+                        return fetchRssNative(uri.getQueryParameter("url"));
+                    }
+                    if (path.startsWith("/assets/")) {
+                        return serveAsset(path.substring("/assets/".length()));
+                    }
+                    return textResponse(404, "Tidak ditemukan");
+                }
+                return null;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
@@ -165,7 +212,86 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl("file:///android_asset/index.html");
+            webView.loadUrl(BASE_URL);
+        }
+    }
+
+
+    /** Sajikan berkas dari folder assets pada origin https appassets. */
+    private WebResourceResponse serveAsset(String name) {
+        if (name == null || name.isEmpty() || name.contains("..")) {
+            return textResponse(404, "Tidak ditemukan");
+        }
+        try {
+            InputStream in = getAssets().open(name);
+            String mime = "application/octet-stream";
+            String encoding = null;
+            if (name.endsWith(".html")) { mime = "text/html"; encoding = "UTF-8"; }
+            else if (name.endsWith(".css")) { mime = "text/css"; encoding = "UTF-8"; }
+            else if (name.endsWith(".js")) { mime = "text/javascript"; encoding = "UTF-8"; }
+            else if (name.endsWith(".json")) { mime = "application/json"; encoding = "UTF-8"; }
+            else if (name.endsWith(".svg")) { mime = "image/svg+xml"; encoding = "UTF-8"; }
+            else if (name.endsWith(".png")) { mime = "image/png"; }
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-cache");
+            return new WebResourceResponse(mime, encoding, 200, "OK", headers, in);
+        } catch (IOException e) {
+            return textResponse(404, "Tidak ditemukan");
+        }
+    }
+
+    private WebResourceResponse textResponse(int status, String message) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse("text/plain", "UTF-8", status,
+                status == 404 ? "Not Found" : "Bad Gateway", headers,
+                new ByteArrayInputStream(message.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** Hanya RSS Google News yang boleh lewat proksi native. */
+    static boolean isAllowedRssUrl(String raw) {
+        if (raw == null) return false;
+        try {
+            URL u = new URL(raw);
+            return "https".equals(u.getProtocol())
+                    && "news.google.com".equals(u.getHost())
+                    && u.getPath() != null && u.getPath().startsWith("/rss/");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Ambil RSS secara native (tanpa CORS, tanpa kuota proksi publik).
+     * Dipanggil dari thread latar WebView, jadi jaringan di sini aman.
+     * Kegagalan dijawab 502 cepat agar JS lanjut ke proksi cadangan.
+     */
+    private WebResourceResponse fetchRssNative(String rawUrl) {
+        if (!isAllowedRssUrl(rawUrl)) return textResponse(502, "URL tidak diizinkan");
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(rawUrl).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(10000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                            + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+            conn.setRequestProperty("Accept",
+                    "application/rss+xml, application/xml, text/xml, */*");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return textResponse(502, "Sumber menjawab HTTP " + code);
+            }
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            // Stream diserahkan ke WebView; koneksi ditutup saat stream habis
+            // dibaca WebView. Jangan disconnect di sini.
+            return new WebResourceResponse("application/rss+xml", "UTF-8",
+                    200, "OK", headers, conn.getInputStream());
+        } catch (Exception e) {
+            if (conn != null) conn.disconnect();
+            return textResponse(502, "Gagal mengambil RSS: " + e.getMessage());
         }
     }
 
@@ -216,9 +342,10 @@ public class MainActivity extends Activity {
     private boolean handleUrl(Uri uri) {
         if (uri == null) return false;
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-        if ("file".equals(scheme) || "data".equals(scheme) || "blob".equals(scheme)
+        if (ASSET_HOST.equals(uri.getHost())
+                || "data".equals(scheme) || "blob".equals(scheme)
                 || "about".equals(scheme)) {
-            return false; // aplikasi sendiri
+            return false; // aplikasi sendiri (origin appassets)
         }
         openExternal(uri.toString());
         return true;

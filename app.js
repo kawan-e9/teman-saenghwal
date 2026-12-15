@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.0 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.1 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -23,7 +23,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.0';
+  var APP_VERSION = '3.1';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
@@ -296,7 +296,11 @@
   var CAT_PRIORITY = ['darurat', 'keselamatan', 'pmi', 'visa', 'cuaca', 'jalan', 'acara', 'sipil', 'lokal'];
 
   var state = { items: [], region: 'semua', cat: 'semua', updatedAt: null, fromCache: false,
-    feedLog: [], staleFeeds: 0, cachedFeeds: 0 };
+    feedLog: [], staleFeeds: 0, cachedFeeds: 0,
+    /* Percobaan terakhir dicatat saat pengambilan dimulai, bukan hanya
+       saat berhasil: status tidak lagi "belum pernah" padahal aplikasi
+       sedang/baru mencoba (screenshot lapangan v3.0). */
+    lastAttemptAt: null, attempting: false, lastAttemptFailed: false };
   var els = {};
   ['list', 'status', 'refresh', 'clock', 'today', 'net-badge', 'w-temp', 'w-desc', 'w-detail', 'source-status',
    'eyebrow', 'hero-sub', 'locate-btn', 'manual-btn', 'notify-btn', 'location-status', 'alert-zone',
@@ -401,13 +405,28 @@
      melewati rss2json selama masa dingin dan langsung ke proksi lain,
      bukan menembak batas yang sama berulang-ulang. */
   var rss2jsonCooldownUntil = 0;
+  /* Di APK, aset disajikan MainActivity pada origin
+     https://appassets.androidplatform.net dan RSS diambil native lewat
+     /proxy (tanpa CORS, tanpa kuota proksi publik). Di web jalur ini
+     tidak ada, proksi publik tetap dipakai. Bug v3.0: APK memuat aset
+     dari file:// sehingga origin fetch null dan semua jalur berita
+     gagal, padahal versi web beritanya keluar. */
+  var IS_APK = location.hostname === 'appassets.androidplatform.net';
   function fetchFeed(feed) {
     var rss = feedUrl(feed.query, feed);
-    var attempts = [
+    var attempts = [];
+    if (IS_APK) {
+      attempts.push({ name: 'APK native', run: function () {
+        return timeoutFetch('/proxy?url=' + encodeURIComponent(rss), 12000)
+          .then(function (r) { return r.text(); })
+          .then(function (t) { return parseXmlItems(t, feed); });
+      } });
+    }
+    attempts = attempts.concat([
       { name: 'rss2json', run: function () {
           if (Date.now() < rss2jsonCooldownUntil) throw new Error('HTTP 429 (masa dingin)');
           return timeoutFetch('https://api.rss2json.com/v1/api.json?rss_url=' +
-              encodeURIComponent(rss) + '&count=10', 7000)
+              encodeURIComponent(rss) + '&count=10', 6000)
             .then(function (r) { return r.json(); })
             .then(function (j) {
               if (!j || j.status !== 'ok' || !Array.isArray(j.items)) throw new Error('rss2json bukan ok');
@@ -418,26 +437,26 @@
             });
         } },
       { name: 'AllOrigins', run: function () {
-          return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 7000)
+          return timeoutFetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(rss), 6000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
       { name: 'corsproxy.io', run: function () {
-          return timeoutFetch('https://corsproxy.io/?url=' + encodeURIComponent(rss), 7000)
+          return timeoutFetch('https://corsproxy.io/?url=' + encodeURIComponent(rss), 6000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
       { name: 'Codetabs', run: function () {
-          return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 7000)
+          return timeoutFetch('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(rss), 6000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } },
       { name: 'cors.lol', run: function () {
-          return timeoutFetch('https://api.cors.lol/?url=' + encodeURIComponent(rss), 7000)
+          return timeoutFetch('https://api.cors.lol/?url=' + encodeURIComponent(rss), 6000)
             .then(function (r) { return r.text(); })
             .then(function (t) { return parseXmlItems(t, feed); });
         } }
-    ];
+    ]);
     var errors = [];
     function tryNext(i, retried) {
       if (i >= attempts.length) throw new Error(errors.join('; '));
@@ -496,13 +515,13 @@
       var started = Date.now();
       return fetchFeed(feeds[i]).then(function (items) {
         groups[i] = items;
-        var wait = Math.max(0, 450 - (Date.now() - started));
+        var wait = Math.max(0, 650 - (Date.now() - started));
         return delay(wait).then(worker);
       });
     }
     var workers = [];
     for (var w = 0; w < Math.min(2, queue.length); w++) {
-      workers.push(delay(w * 450).then(worker));
+      workers.push(delay(w * 650).then(worker));
     }
     return Promise.all(workers).then(function () { return groups; });
   }
@@ -1586,8 +1605,13 @@
     var btn = els['notify-btn'];
     var label = btn.querySelector('span') || btn;
     if (!('Notification' in window)) {
-      label.textContent = 'Notifikasi tidak didukung';
+      /* WebView APK dan sebagian browser tidak mendukung Notification:
+         tombolnya disembunyikan, bukan tampil besar memakan tempat
+         (screenshot lapangan v3.0). Pengaturan wilayah jadi selebar baris. */
+      btn.hidden = true;
       btn.disabled = true;
+      var row = btn.closest ? btn.closest('.action-row') : null;
+      if (row) row.classList.add('single');
     } else if (Notification.permission === 'granted') {
       label.textContent = 'Notifikasi aktif';
     } else if (Notification.permission === 'denied') {
@@ -1624,13 +1648,18 @@
       }).join('');
     }
     var when = state.updatedAt ? fmtTime(state.updatedAt) : 'belum pernah';
-    els.status.textContent = state.items.length
+    var attemptWhen = state.lastAttemptAt ? fmtTime(state.lastAttemptAt) : 'belum pernah';
+    els.status.textContent = state.attempting
+      ? 'Mengambil berita terbaru… percobaan terakhir ' + attemptWhen +
+        (state.items.length ? ' · ' + items.length + ' berita tampil sementara' : '')
+      : state.items.length
       ? items.length + ' berita tampil · ' + regionName + ' · diperbarui ' + when +
         (state.fromCache ? ' · dari cache HP (offline/gagal ambil)'
           : state.staleFeeds ? ' · ' + state.staleFeeds + ' sumber dari cache terakhir'
           : state.cachedFeeds && state.cachedFeeds === FEEDS.length ? ' · dari cache segar'
           : ' · baru diambil')
-      : 'Belum ada berita yang tampil · percobaan terakhir ' + when;
+      : 'Belum ada berita yang tampil · percobaan terakhir ' + attemptWhen +
+        (state.lastAttemptFailed ? ' (gagal, coba muat ulang)' : '');
     renderSourceLog();
     updateShelfCounter();
     els['net-badge'].textContent = navigator.onLine ? (state.fromCache ? 'Cache lokal' : 'Online') : 'Offline — cache lokal';
@@ -1673,7 +1702,8 @@
   function saveCache() {
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
-        items: state.items, updatedAt: state.updatedAt, signature: cacheSignature()
+        items: state.items, updatedAt: state.updatedAt,
+        lastAttemptAt: state.lastAttemptAt, signature: cacheSignature()
       }));
     } catch (e) { /* abaikan */ }
   }
@@ -1702,6 +1732,7 @@
             isNationalRelevant(it.cat, (it.titleKo || '') + ' ' + (it.descKo || ''));
         });
         state.updatedAt = c.updatedAt; state.fromCache = true;
+        if (c.lastAttemptAt && !state.lastAttemptAt) state.lastAttemptAt = c.lastAttemptAt;
         return true;
       }
     } catch (e) {}
@@ -1718,6 +1749,9 @@
       return Promise.resolve();
     }
     refreshing = true;
+    state.attempting = true;
+    state.lastAttemptAt = new Date().toISOString();
+    state.lastAttemptFailed = false;
     FEEDS = buildFeeds();
     state.staleFeeds = 0; state.cachedFeeds = 0;
     els.refresh.classList.add('spinning');
@@ -1735,8 +1769,10 @@
     return fetchAllFeeds(!!force).then(function (groups) {
       var all = dedupe([].concat.apply([], groups));
       if (!all.length) {
+        state.lastAttemptFailed = true;
         if (!loadCache()) { state.items = []; state.fromCache = false; }
-        state.updatedAt = state.updatedAt || new Date().toISOString();
+        /* updatedAt hanya untuk keberhasilan/cache, bukan percobaan gagal. */
+        saveCache();
         render();
         return translateItems(state.items);
       }
@@ -1752,10 +1788,13 @@
       });
       return null;
     }).catch(function () {
+      state.lastAttemptFailed = true;
       if (!loadCache()) state.items = [];
+      saveCache();
       render();
     }).then(function () {
       refreshing = false;
+      state.attempting = false;
       els.refresh.classList.remove('spinning');
       els.refresh.disabled = false;
       els.refresh.removeAttribute('aria-busy');
@@ -2053,7 +2092,10 @@
     updateShelfCounter();
   }
   document.querySelectorAll('[data-region]').forEach(function (b) {
-    b.addEventListener('click', function () { setRegion(b.getAttribute('data-region')); });
+    b.addEventListener('click', function () {
+      setRegion(b.getAttribute('data-region'));
+      b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    });
   });
   document.querySelectorAll('[data-cat]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -2062,6 +2104,7 @@
       render();
       els.list.scrollLeft = 0;
       updateShelfCounter();
+      b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     });
   });
   function shelfCards() {
@@ -2197,7 +2240,9 @@
   window.addEventListener('offline', render);
   window.addEventListener('resize', drawSky);
 
-  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  /* Di APK aset sudah offline dari dalam paket; service worker di WebView
+     lewat origin appassets tidak diperlukan dan bisa mengganggu. */
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0 && !IS_APK) {
     var hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       /* SW baru mengambil alih: muat ulang sekali agar index/style/app

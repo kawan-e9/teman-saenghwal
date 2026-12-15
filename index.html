@@ -16,7 +16,8 @@
 *{box-sizing:border-box}
 html,body{overflow-x:clip;max-width:100%}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#0a3542,#061a26 55%,#020a12);color:#fff}
-.shell{max-width:760px;margin:0 auto;padding:16px 16px 48px;position:relative;z-index:1}
+.shell{max-width:760px;margin:0 auto;padding:16px 16px 132px;position:relative;z-index:1}
+[hidden]{display:none!important}
 #sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 svg{width:24px;height:24px;flex:0 0 auto}
 .weather-icon{width:52px;height:52px}
@@ -24,7 +25,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .mode-segment,.tabs{display:flex;gap:4px;background:rgba(255,255,255,.10);border-radius:999px;padding:4px;overflow-x:auto}
 .mode-segment button,.tab{flex:1 0 auto;min-height:48px;border:0;border-radius:999px;background:none;color:#fff;font:inherit;cursor:pointer;padding:10px 14px}
 .mode-segment button.active,.tab.active{background:#35d0ba;color:#03252b;font-weight:600}
-.action-row,.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.action-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0 2px}.action-row.single{grid-template-columns:1fr}.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scroll-padding-inline:2px}.tabs{padding-inline:2px;scroll-padding-inline:2px}.tabs::after,.chips::after{content:"";flex:0 0 2px}
 .action-btn,.chip{flex:0 0 auto;min-height:48px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.10);color:#fff;font:inherit;cursor:pointer;padding:10px 16px;display:inline-flex;align-items:center;gap:8px}
 .chip.active{background:#35d0ba;color:#03252b;font-weight:600}
 .paste-alert textarea{width:100%;box-sizing:border-box;border-radius:16px}
@@ -39,7 +40,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .reader-backdrop{position:fixed;inset:0;background:rgba(2,10,18,.66);z-index:20}
 .app-version{color:rgba(255,255,255,.55);font-size:12px;margin:26px 0 0}
 </style>
-<link rel="stylesheet" href="./style.css?v=3.0">
+<link rel="stylesheet" href="./style.css?v=3.1">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -190,12 +191,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
   <details class="sources">
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
-    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda) lewat proksi publik gratis berlapis: rss2json, AllOrigins, corsproxy.io, Codetabs, lalu cors.lol. Hasil tiap feed disimpan di cache HP; feed yang gagal memakai hasil terakhirnya dan muat awal memakai cache segar, jadi satu proksi yang kena batas tidak mengosongkan semua kategori. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
+    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, RSS diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis berlapis: rss2json, AllOrigins, Codetabs, corsproxy.io, lalu cors.lol. Hasil tiap feed disimpan di cache HP; feed yang gagal memakai hasil terakhirnya dan muat awal memakai cache segar, jadi satu proksi yang kena batas tidak mengosongkan semua kategori. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
     <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel beberapa paragraf yang diambil (jalur pembaca teks r.jina.ai, cadangan proksi) dan diterjemahkan per potongan kalimat agar tidak terpotong pendek; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami. Untuk peringatan yang sudah masuk ke HP-mu, salin teksnya dari aplikasi Pesan dan tempel di kotak “Terjemahkan peringatan darurat” di atas: terjemahan penuhnya memakai rantai terjemahan yang sama, intinya (bahaya apa, di mana, kapan, harus apa) diekstrak dari kata kunci Korea/Jepang/Inggris di teks itu, dan teks tempelanmu tidak disimpan aplikasi.</p>
-    <p>Teman Saenghwal v3.0 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v3.1 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v3.0</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v3.1</p>
 </div>
 
 <nav class="dock" aria-label="Navigasi cepat">
@@ -254,6 +255,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=3.0"></script>
+<script src="./app.js?v=3.1"></script>
 </body>
 </html>

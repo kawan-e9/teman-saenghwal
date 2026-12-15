@@ -104,7 +104,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '3.0'",
+               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '3.1'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -114,12 +114,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.0" not in html:
-    problems.append("versi v3.0 tidak tampil di index.html")
+if "v3.1" not in html:
+    problems.append("versi v3.1 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v12" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v12")
+if "teman-saenghwal-v13" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v13")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -142,7 +142,7 @@ classes |= {"card", "is-alert", "tag", "region", "alert", "danger", "card-top",
             "meta", "actions", "read-btn", "secondary", "small", "alert-note",
             "alert-item", "empty", "badge", "offline", "btn", "active", "primary",
             "visa", "pmi",
-            "place-title", "feed-summary", "feed-detail",
+            "place-title", "feed-summary", "feed-detail", "single",
             "spinning"}
 for cls in sorted(classes):
     if not re.search(r"\." + re.escape(cls) + r"(?=[\s,{:.\[])",
@@ -152,8 +152,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.0' not in html or 'app.js?v=3.0' not in html:
-    problems.append("aset inti belum berversi ?v=3.0 di index.html")
+if 'style.css?v=3.1' not in html or 'app.js?v=3.1' not in html:
+    problems.append("aset inti belum berversi ?v=3.1 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -209,6 +209,39 @@ if "Promise.all(FEEDS.map(fetchFeed))" in app:
     problems.append("feed masih ditembak bersamaan semua (429/503 lapangan)")
 if "(?<=" in app:
     problems.append("lookbehind regex bisa gagal parse di Safari lama")
+
+
+# v3.1: bug APK berita kosong + screenshot lapangan 09.36-09.38.
+# APK wajib origin https appassets + RSS native, bukan file://.
+main_java_path = ROOT / "app/src/main/java/id/teman/saenghwal/MainActivity.java"
+main_java = main_java_path.read_text(encoding="utf-8") if main_java_path.is_file() else ""
+for marker in ["appassets.androidplatform.net", "shouldInterceptRequest",
+               "fetchRssNative", "isAllowedRssUrl", "news.google.com",
+               "setDomStorageEnabled(true)", "setJavaScriptEnabled(true)",
+               "setAllowUniversalAccessFromFileURLs(false)"]:
+    if marker not in main_java:
+        problems.append(f"penanda APK v3.1 hilang di MainActivity: {marker}")
+if 'loadUrl("file:' in main_java:
+    problems.append("APK masih memuat aset dari file://; origin fetch null, berita gagal")
+manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+if "android.permission.INTERNET" not in manifest_xml:
+    problems.append("manifest APK tanpa izin INTERNET")
+if 'android:versionCode="6"' not in manifest_xml or 'android:versionName="3.1"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 6 / versionName 3.1")
+build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
+if "--version-code 6" not in build_sh or "Teman-Saenghwal-v3.1.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.1/versionCode 6")
+for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
+               "lastAttemptFailed", "btn.hidden = true"]:
+    if marker not in app:
+        problems.append(f"penanda v3.1 hilang di app.js: {marker}")
+for marker in ["scroll-padding-inline:2px", ".tabs::after", ".chips::after",
+               "scroll-padding-bottom", "132px", "float:left;width:100%",
+               ".action-row.single"]:
+    if marker not in css_text:
+        problems.append(f"penanda perbaikan UI v3.1 hilang di style.css: {marker}")
+if "Notifikasi tidak didukung" in app:
+    problems.append("tombol notifikasi tidak didukung masih tampil; harus disembunyikan")
 
 node = shutil.which("node")
 if node:

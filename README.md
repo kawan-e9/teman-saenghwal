@@ -282,3 +282,45 @@ borong emas). v3.0 menggabungkan tiga arah:
 
 Versi 3.0, cache service worker `teman-saenghwal-v12`, aset `?v=3.0`,
 APK versionCode 5 (build-apk.sh diperbarui, APK dibangun agen utama).
+
+## v3.1 — perbaikan APK berita kosong + bug screenshot lapangan
+
+Vonis lapangan Wahyu: versi web beritanya keluar, versi APK tidak mau
+ambil berita. Akar masalahnya khusus APK: aset dimuat dari
+`file:///android_asset/index.html` sehingga origin halaman `file://`
+(`Origin: null` untuk fetch) — cuaca Open-Meteo lolos, jalur berita
+lewat proksi publik gagal semua, dan statusnya "percobaan terakhir
+belum pernah" karena percobaan hanya dicatat saat berhasil. Uji dari
+sini juga membuktikan proksi publik sedang rapuh: rss2json anonim
+cepat kena 429, corsproxy.io/cors.lol menjawab 401, Codetabs 521,
+AllOrigins timeout/500; Google News RSS langsung tidak mengirim
+header CORS sehingga browser tidak bisa mengambilnya sendiri.
+
+- **APK origin https + RSS native:** pola WebViewAssetLoader tanpa
+  dependensi AndroidX. `MainActivity.shouldInterceptRequest`
+  menyajikan aset pada `https://appassets.androidplatform.net/assets/`
+  (origin https sah: localStorage, geolocation, fetch CORS sama
+  seperti web) dan endpoint `/proxy?url=...` mengambil RSS
+  `news.google.com` secara native lewat HttpURLConnection — tanpa
+  CORS, tanpa kuota proksi publik. Hanya RSS Google News yang
+  diizinkan lewat endpoint itu. Akses file dimatikan, mixed content
+  ditolak, izin INTERNET + ACCESS_NETWORK_STATE di manifest.
+  Service worker tidak didaftarkan di APK (aset sudah offline dari
+  paket). Web tetap memakai proksi publik berlapis sebagai cadangan.
+- **Status jujur:** percobaan terakhir dicatat saat pengambilan
+  dimulai dan disimpan; status menampilkan "sedang mengambil" atau
+  "percobaan terakhir HH.MM (gagal)", `updatedAt` hanya untuk
+  keberhasilan/cache.
+- **Chip tidak kepotong:** baris tab/kategori punya padding tepi,
+  `scroll-padding-inline`, dan spacer akhir; chip aktif digeser masuk
+  layar saat diketuk.
+- **Dock tidak menutupi isi:** ruang bawah halaman 132px + safe-area
+  dan `scroll-padding-bottom` sebesar dock.
+- **Label pengaturan tidak tumpang tindih:** legend fieldset dibuat
+  baris judul di dalam kartu (float + width 100%), bukan duduk di
+  garis tepi menimpa kartu bawahnya.
+- **Notifikasi tidak didukung disembunyikan:** di WebView APK tombol
+  itu hilang dan Pengaturan wilayah selebar baris.
+
+Versi 3.1, cache service worker `teman-saenghwal-v13`, aset `?v=3.1`,
+APK versionCode 6 (build-apk.sh diperbarui, APK dibangun agen utama).
