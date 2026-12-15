@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '3.8'",
+               "openReader", "APP_VERSION = '3.9'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v3.8" not in html:
-    problems.append("versi v3.8 tidak tampil di index.html")
+if "v3.9" not in html:
+    problems.append("versi v3.9 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v20" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v20")
+if "teman-saenghwal-v21" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v21")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=3.8' not in html or 'app.js?v=3.8' not in html:
-    problems.append("aset inti belum berversi ?v=3.8 di index.html")
+if 'style.css?v=3.9' not in html or 'app.js?v=3.9' not in html:
+    problems.append("aset inti belum berversi ?v=3.9 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -176,7 +176,7 @@ for marker in ["scrollShelf", "updateShelfCounter", "shelfSuppressClick",
 css_text = css
 for marker in ["--accent", ".dock{", ".shelf-head", "scroll-snap-type:x mandatory",
                "scroll-snap-align:center", "border-radius:28px",
-               "backdrop-filter:blur(24px)", "ambience-breathe",
+               "backdrop-filter:blur(18px)", "ambience-breathe",
                "overflow-x:clip", ".reader{"]:
     if marker not in css_text:
         problems.append(f"penanda gabungan Kawan E9/Apple/Sailfish hilang di style.css: {marker}")
@@ -224,17 +224,17 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="13"' not in manifest_xml or 'android:versionName="3.8"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 13 / versionName 3.8")
+if 'android:versionCode="14"' not in manifest_xml or 'android:versionName="3.9"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 14 / versionName 3.9")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 13" not in build_sh or "Teman-Saenghwal-v3.8.apk" not in build_sh:
-    problems.append("build-apk.sh belum 3.8/versionCode 13")
+if "--version-code 14" not in build_sh or "Teman-Saenghwal-v3.9.apk" not in build_sh:
+    problems.append("build-apk.sh belum 3.9/versionCode 14")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
         problems.append(f"penanda v3.1 hilang di app.js: {marker}")
-for marker in ["scroll-padding-inline:2px", "grid-template-columns:repeat(4,1fr)",
-               "grid-template-columns:repeat(5,1fr)",
+for marker in ["scroll-padding-inline:2px", "grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr",
+               "grid-template-columns:repeat(4,minmax(0,1fr))",
                "scroll-padding-bottom", "104px", "float:left;width:100%",
                ".action-row.single"]:
     if marker not in css_text:
@@ -275,7 +275,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.8"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/3.9"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -391,3 +391,39 @@ if problems:
         print(" -", p)
     sys.exit(1)
 print("LOLOS — berkas inti, nama Teman Saenghwal, manifest, aset SW, id, tab, pengaturan, dan sintaks JS beres.")
+
+# v3.9: filter pil ringkas tidak patah tengah kata + background
+# cuaca live beranimasi Open-Meteo.
+for marker in ["regionShortLabel", "Chungcheongbuk-do", "darurat: 'Siaga'",
+               "keselamatan: 'Aman'", "visa: 'E-9'",
+               "cloud_cover", "precipitation,rain,showers,snowfall",
+               "wind_direction_10m", "wind_gusts_10m", "sunrise,sunset",
+               "WEATHER_REFRESH_MS = 600000", "visibilitychange",
+               "requestAnimationFrame", "prefers-reduced-motion",
+               "startSky", "stopSky", "weatherSource", "belum live",
+               "SKY_PALETTES", "weatherCondition", "sunMoonProgress"]:
+    if marker not in app:
+        problems.append(f"penanda v3.9 hilang di app.js: {marker}")
+for marker in ['class="filter-panel"', 'id="weather-icon"',
+               '<span class="filter-label">Siaga</span>',
+               '<span class="filter-label">Aman</span>',
+               'aria-label="Kebakaran dan keselamatan"',
+               'aria-label="Visa E-9 dan Orang Asing"']:
+    if marker not in html:
+        problems.append(f"penanda v3.9 hilang di index.html: {marker}")
+for marker in [".filter-panel", ".filter-label{white-space:nowrap",
+               "grid-template-columns:.88fr 1.09fr 1.09fr 1.04fr",
+               "grid-template-columns:repeat(4,minmax(0,1fr))",
+               "min-height:44px"]:
+    if marker not in css:
+        problems.append(f"penanda v3.9 hilang di style.css: {marker}")
+if "setInterval(drawSky, 300000)" in app:
+    problems.append("langit masih digambar statis tiap 5 menit; v3.9 beranimasi live")
+if "flex-direction:column;align-items:center;justify-content:center;gap:1px" in css:
+    problems.append("filter masih kartu kotak bertumpuk label+jumlah; v3.9 pil sebaris")
+if problems:
+    print("TIDAK LOLOS:")
+    for p in problems:
+        print(" -", p)
+    sys.exit(1)
+print("LOLOS v3.9 — filter pil ringkas + background cuaca live beranimasi.")

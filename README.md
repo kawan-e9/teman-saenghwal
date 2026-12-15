@@ -26,6 +26,42 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v3.9 — filter pil ringkas, background cuaca live beranimasi
+
+Vonis lapangan v3.8: kartu filter masih jelek, kotak besar, label
+patah di tengah kata (Geumwan/g-eup, Chungche/ongbuk-/do,
+Keselam/atan), dan background cuaca hanya semi-interaktif (kanvas
+statis, teal yang sama terus). Wahyu meminta background mengikuti
+cuaca sekarang yang aktual dan live.
+
+- **Filter:** satu panel kaca tipis; wilayah segmented pill 4 kolom,
+  kategori pil 4 kolom x 3 baris, semua terlihat tanpa geser.
+  Label pendek satu baris tidak patah tengah kata (Geumwang,
+  Eumseong, Chungbuk; Siaga, Aman, E-9), nama lengkap tetap di
+  aria-label/title, jumlah berita badge kecil sebaris, target
+  sentuh 44px, keadaan aktif jelas (wilayah putih, kategori teal,
+  siaga merah).
+- **Cuaca live:** Open-Meteo current diambil lengkap (kode cuaca,
+  is_day, tutupan awan, hujan/salju, angin + arah + hembusan, suhu,
+  matahari terbit/terbenam), diulang tiap sekitar 10 menit, saat
+  aplikasi kembali terlihat, saat lokasi/wilayah berubah, dan saat
+  muat ulang manual. Jam pembaruan tampil jujur di kartu cuaca;
+  cache lama hanya cadangan berlabel waktu, tidak menyamar live.
+- **Langit beranimasi:** kanvas ~30fps hemat baterai, berhenti saat
+  tab tersembunyi, menghormati prefers-reduced-motion. Warna langit
+  berubah nyata menurut fase (fajar/siang/senja/malam) dan kondisi
+  (cerah, berawan, mendung, hujan, salju, kabut, badai petir);
+  awan bergerak sesuai tutupan awan dan angin, hujan garis miring
+  searah angin, salju melayang, kabut berlapis, kilat badai samar,
+  bintang hanya malam cukup cerah, matahari/bulan mengikuti
+  sunrise/sunset dan jam. Bersih elegan tanpa pohon/bukit/karakter;
+  panel cukup tembus pandang agar langit terlihat, teks tetap
+  kontras. Ikon cuaca ikut kondisi.
+
+Versi 3.9, cache service worker `teman-saenghwal-v21`, aset
+`?v=3.9`, APK versionCode 14 (build-apk.sh diperbarui, APK
+dibangun agen utama).
+
 ## v3.8 — kategori tidak kosong, diagnosis jujur, filter grid, daftar ringkas, spasi rapat
 
 Vonis lapangan v3.7: chip Cuaca & peringatan dan PMI di Korea tampil

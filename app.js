@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v3.8 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v3.9 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '3.8';
+  var APP_VERSION = '3.9';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -197,6 +197,25 @@
     return regions[1];
   }
   function regionLabel(id) { return regionById(id).label; }
+  /* Label wilayah pil pendek (v3.9): Geumwang-eup -> Geumwang,
+     Eumseong-gun -> Eumseong, Chungcheongbuk-do -> Chungbuk.
+     Nama lengkap tetap di aria-label/title; label terlihat satu
+     baris dan tidak patah di tengah kata. */
+  function regionShortLabel(label) {
+    var s = cleanText(label, 60);
+    var known = {
+      'Chungcheongbuk-do': 'Chungbuk', 'Chungcheongnam-do': 'Chungnam',
+      'Gyeongsangbuk-do': 'Gyeongbuk', 'Gyeongsangnam-do': 'Gyeongnam',
+      'Jeollabuk-do': 'Jeonbuk', 'Jeollanam-do': 'Jeonnam',
+      'Gangwon-do': 'Gangwon', 'Gyeonggi-do': 'Gyeonggi', 'Jeju-do': 'Jeju',
+      'Chungcheongbuk': 'Chungbuk', 'Chungcheongnam': 'Chungnam'
+    };
+    if (known[s]) return known[s];
+    s = s.replace(/\s+(City|District|County|Province|Prefecture)$/i, '');
+    s = s.replace(/-(eup|gun|do|si|gu|myeon|dong)$/i, '');
+    s = s.split(/\s+/)[0] || s;
+    return s;
+  }
   /* Berita nasional (visa/PMI) berlabel wilayahnya sendiri, bukan wilayah
      GPS/manual yang sedang aktif. */
   function itemRegionLabel(it) {
@@ -1338,20 +1357,175 @@
     return CAT_LABEL[it.cat] + ' · ' + itemRegionLabel(it) + '.';
   }
 
-  /* ---------- Cuaca Open-Meteo + langit ---------- */
+  /* ---------- Cuaca Open-Meteo live + langit beranimasi (v3.9) ----------
+     Vonis lapangan: background lama hanya semi-interaktif, kanvas
+     digambar sekali, gradasi siang teal hampir selalu sama, hujan/
+     salju titik statis, awan/kabut/angin tidak tampil, tidak refresh
+     berkala. Sekarang kondisi aktual Open-Meteo (kode cuaca, is_day,
+     tutupan awan, hujan/salju, angin + hembusan + arah, suhu,
+     matahari terbit/terbenam) diambil ulang tiap sekitar 10 menit,
+     saat aplikasi kembali terlihat, saat lokasi/wilayah berubah, dan
+     saat muat ulang manual. Kanvas beranimasi halus ~30fps, berhenti
+     saat tab tersembunyi, menghormati prefers-reduced-motion, dan
+     warna langit berubah nyata menurut kondisi. Bersih elegan:
+     tanpa pohon/bukit/karakter. Cache lama hanya cadangan berlabel
+     waktu, tidak menyamar live. */
   var WMO = { 0: 'cerah', 1: 'sebagian cerah', 2: 'berawan sebagian', 3: 'berawan', 45: 'berkabut', 48: 'kabut membeku',
     51: 'gerimis ringan', 53: 'gerimis', 55: 'gerimis lebat', 61: 'hujan ringan', 63: 'hujan', 65: 'hujan lebat',
     66: 'hujan membeku', 67: 'hujan membeku lebat', 71: 'salju ringan', 73: 'salju', 75: 'salju lebat', 77: 'butiran salju',
     80: 'hujan sesaat ringan', 81: 'hujan sesaat', 82: 'hujan sesaat lebat', 85: 'salju sesaat', 86: 'salju sesaat lebat',
     95: 'badai petir', 96: 'badai petir beres', 99: 'badai petir beres lebat' };
-  var weatherCode = null;
-  function showWeather(w, note) {
-    weatherCode = w.code;
-    els['w-temp'].textContent = Math.round(w.temp) + '°C';
-    els['w-desc'].textContent = WMO[w.code] || 'cuaca tidak dikenal';
-    els['w-detail'].textContent = 'Terasa ' + Math.round(w.feels) + '°C · hari ini ' + Math.round(w.min) + '–' +
-      Math.round(w.max) + '°C · angin ' + Math.round(w.wind) + ' km/jam · ' + note;
-    drawSky();
+  var WEATHER_REFRESH_MS = 600000; /* sekitar 10 menit */
+  var weatherState = null;
+  var weatherSource = 'belum'; /* live | cache | belum */
+  var weatherFetch = null, weatherFetchKey = '', weatherLastFetchAt = 0;
+  var skyRaf = 0, skyLastFrame = 0, skyPalette = null, skyParticles = null;
+  var reducedMotion = false;
+  try {
+    var motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotion = !!motionQuery.matches;
+    var onMotionChange = function (e) {
+      reducedMotion = !!e.matches;
+      if (reducedMotion) { stopSky(); drawSkyFrame(performance.now(), true); }
+      else startSky();
+    };
+    if (motionQuery.addEventListener) motionQuery.addEventListener('change', onMotionChange);
+    else if (motionQuery.addListener) motionQuery.addListener(onMotionChange);
+  } catch (e) {}
+
+  function wnum(v, fallback) {
+    var n = Number(v);
+    return isFinite(n) ? n : (fallback == null ? 0 : fallback);
+  }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function wallMinutes(iso) {
+    var m = /T(\d{2}):(\d{2})/.exec(String(iso || ''));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+  function normalizeWeather(raw, place) {
+    if (!raw || typeof raw !== 'object') return null;
+    var code = Math.round(wnum(raw.code, 2));
+    var cloud = raw.cloud == null
+      ? (code === 0 ? 4 : code === 1 ? 24 : code === 2 ? 55 : code === 3 ? 92 : 78)
+      : clamp(wnum(raw.cloud), 0, 100);
+    return {
+      temp: wnum(raw.temp), feels: wnum(raw.feels, raw.temp), code: code,
+      isDay: raw.isDay == null ? null : !!raw.isDay,
+      cloud: cloud,
+      precip: Math.max(0, wnum(raw.precip)),
+      rain: Math.max(0, wnum(raw.rain)),
+      showers: Math.max(0, wnum(raw.showers)),
+      snowfall: Math.max(0, wnum(raw.snowfall)),
+      wind: Math.max(0, wnum(raw.wind)),
+      windDir: ((wnum(raw.windDir) % 360) + 360) % 360,
+      gust: Math.max(0, wnum(raw.gust, raw.wind)),
+      min: wnum(raw.min, raw.temp), max: wnum(raw.max, raw.temp),
+      sunrise: raw.sunrise == null ? null : wnum(raw.sunrise),
+      sunset: raw.sunset == null ? null : wnum(raw.sunset),
+      nextSunrise: raw.nextSunrise == null ? null : wnum(raw.nextSunrise),
+      tz: cleanText(raw.tz, 60) || activeProfile().tz,
+      lat: wnum(raw.lat, place ? place.lat : 0),
+      lon: wnum(raw.lon, place ? place.lon : 0),
+      place: cleanText(raw.place, 60) || (place ? place.label : ''),
+      currentTime: cleanText(raw.currentTime, 40) || null,
+      at: cleanText(raw.at, 40) || new Date().toISOString()
+    };
+  }
+  function weatherCondition(w) {
+    if (!w) return { kind: 'partly', intensity: 0.25 };
+    var c = w.code, p = Math.max(w.precip, w.rain + w.showers);
+    if (c >= 95) return { kind: 'thunder', intensity: c >= 96 ? 1 : 0.8 };
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) {
+      return { kind: 'snow', intensity: c === 75 || c === 86 ? 1 : c === 73 || c === 85 ? 0.7 : 0.45 };
+    }
+    if (c === 45 || c === 48) return { kind: 'fog', intensity: c === 48 ? 0.9 : 0.7 };
+    if (c >= 51 && c <= 55) return { kind: 'drizzle', intensity: c === 55 ? 0.55 : 0.35 };
+    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) {
+      return { kind: 'rain', intensity: clamp(0.45 + p / 4 + (c === 65 || c === 82 ? 0.35 : 0), 0.45, 1) };
+    }
+    if (c === 3 || w.cloud >= 82) return { kind: 'overcast', intensity: w.cloud / 100 };
+    if (c === 2 || w.cloud >= 42) return { kind: 'partly', intensity: w.cloud / 100 };
+    return { kind: 'clear', intensity: w.cloud / 100 };
+  }
+  function weatherWallMinutes(w) {
+    var tz = (w && w.tz) || activeProfile().tz;
+    try {
+      var parts = {};
+      new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour12: false,
+        hour: '2-digit', minute: '2-digit' })
+        .formatToParts(new Date()).forEach(function (part) { parts[part.type] = part.value; });
+      if (parts.hour != null) return (Number(parts.hour) % 24) * 60 + Number(parts.minute);
+    } catch (e) {}
+    var now = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  }
+  function skyPhase(w, mins) {
+    if (w && w.sunrise != null && w.sunset != null) {
+      if (Math.abs(mins - w.sunrise) <= 50) return 'dawn';
+      if (Math.abs(mins - w.sunset) <= 50) return 'dusk';
+      return (mins > w.sunrise && mins < w.sunset) ? 'day' : 'night';
+    }
+    if (w && w.isDay != null) return w.isDay ? 'day' : 'night';
+    return (mins >= 360 && mins < 1080) ? 'day' : 'night';
+  }
+  function compassLabel(deg) {
+    var names = ['utara', 'timur laut', 'timur', 'tenggara',
+                 'selatan', 'barat daya', 'barat', 'barat laut'];
+    return names[Math.round(deg / 45) % 8];
+  }
+  function weatherClock(w) {
+    try {
+      return new Date(w.at).toLocaleTimeString('id-ID',
+        { hour: '2-digit', minute: '2-digit', timeZone: w.tz }).replace(':', '.');
+    } catch (e) { return ''; }
+  }
+  var WEATHER_ICONS = {
+    clearDay: '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    clearNight: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    cloud: '<path d="M7 19h9.5a3.8 3.8 0 0 0 .7-7.5A5.4 5.4 0 0 0 6.8 13 3.4 3.4 0 0 0 7 19Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    partly: '<circle cx="8" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 20h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 14 3.2 3.2 0 0 0 7 20Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    rain: '<path d="M7 15h9.5a3.8 3.8 0 0 0 .7-7.5A5.4 5.4 0 0 0 6.8 9 3.4 3.4 0 0 0 7 15Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 18l-.8 2.4M12.4 18l-.8 2.4M16.8 18l-.8 2.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    snow: '<path d="M7 14h9.5a3.8 3.8 0 0 0 .7-7.5A5.4 5.4 0 0 0 6.8 8 3.4 3.4 0 0 0 7 14Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 17.4h.01M12.4 19h.01M16.8 17.4h.01M10.2 20.6h.01M14.6 20.6h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    fog: '<path d="M4 10h13M6.5 13.5h13M4 17h13M8 20.5h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    thunder: '<path d="M7 14h9.5a3.8 3.8 0 0 0 .7-7.5A5.4 5.4 0 0 0 6.8 8 3.4 3.4 0 0 0 7 14Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.6 14.5 10 18.6h2.2L10.8 22l4-4.8h-2.3l1.4-2.7h-1.3Z" fill="currentColor"/>'
+  };
+  function showWeather(w, source) {
+    weatherState = normalizeWeather(w, activeWeather());
+    weatherSource = source || 'live';
+    if (!weatherState) return;
+    var s = weatherState, cond = weatherCondition(s);
+    var phase = skyPhase(s, weatherWallMinutes(s));
+    els['weather-place'].textContent = 'Cuaca ' + s.place;
+    els['w-temp'].textContent = Math.round(s.temp) + '°C';
+    els['w-desc'].textContent = WMO[s.code] || 'cuaca tidak dikenal';
+    var bits = ['Terasa ' + Math.round(s.feels) + '°C',
+      'hari ini ' + Math.round(s.min) + '–' + Math.round(s.max) + '°C',
+      'awan ' + Math.round(s.cloud) + '%'];
+    if (s.snowfall > 0) bits.push('salju ' + s.snowfall.toFixed(1) + ' cm');
+    else if (s.precip > 0 || cond.kind === 'rain' || cond.kind === 'drizzle' || cond.kind === 'thunder') {
+      bits.push('hujan ' + s.precip.toFixed(1) + ' mm');
+    }
+    bits.push('angin ' + Math.round(s.wind) + ' km/jam dari ' + compassLabel(s.windDir) +
+      (s.gust > s.wind + 3 ? ', hembusan ' + Math.round(s.gust) : ''));
+    var jam = weatherClock(s);
+    bits.push(source === 'cache'
+      ? 'cache ' + jam + ', belum live'
+      : 'diperbarui ' + jam + ' · Open-Meteo live');
+    els['w-detail'].textContent = bits.join(' · ');
+    var icon = document.getElementById('weather-icon');
+    if (icon) {
+      icon.innerHTML = cond.kind === 'thunder' ? WEATHER_ICONS.thunder
+        : cond.kind === 'snow' ? WEATHER_ICONS.snow
+        : cond.kind === 'fog' ? WEATHER_ICONS.fog
+        : (cond.kind === 'rain' || cond.kind === 'drizzle') ? WEATHER_ICONS.rain
+        : cond.kind === 'overcast' ? WEATHER_ICONS.cloud
+        : cond.kind === 'partly' ? WEATHER_ICONS.partly
+        : phase === 'night' ? WEATHER_ICONS.clearNight : WEATHER_ICONS.clearDay;
+    }
+    document.documentElement.setAttribute('data-weather-condition', cond.kind);
+    document.documentElement.setAttribute('data-weather-phase', phase);
+    document.documentElement.setAttribute('data-weather-source', weatherSource);
+    startSky();
   }
   function activeWeather() {
     if (isLocationMode()) {
@@ -1359,89 +1533,383 @@
     }
     return settings.weather;
   }
-  function loadWeather() {
+  function loadWeather(force) {
     var w0 = activeWeather();
+    var key = w0.lat.toFixed(3) + ',' + w0.lon.toFixed(3);
+    if (weatherFetch && weatherFetchKey === key) return weatherFetch;
+    if (!force && weatherState && weatherSource === 'live' &&
+        Math.abs(weatherState.lat - w0.lat) < 0.01 &&
+        Math.abs(weatherState.lon - w0.lon) < 0.01 &&
+        Date.now() - weatherLastFetchAt < WEATHER_REFRESH_MS - 30000) {
+      return Promise.resolve(weatherState);
+    }
+    weatherFetchKey = key;
+    weatherLastFetchAt = Date.now();
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + w0.lat + '&longitude=' + w0.lon +
-      '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m' +
-      '&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1';
-    return timeoutFetch(url, 8000).then(function (r) { return r.json(); }).then(function (j) {
-      var w = { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, code: j.current.weather_code,
-        wind: j.current.wind_speed_10m, max: j.daily.temperature_2m_max[0], min: j.daily.temperature_2m_min[0],
-        lat: w0.lat, lon: w0.lon, place: w0.label, at: new Date().toISOString() };
+      '&current=temperature_2m,apparent_temperature,is_day,weather_code,cloud_cover,' +
+      'precipitation,rain,showers,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
+      '&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset' +
+      '&timezone=auto&forecast_days=2';
+    weatherFetch = timeoutFetch(url, 9000).then(function (r) {
+      if (!r.ok) throw new Error('Open-Meteo HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (!j || !j.current) throw new Error('Open-Meteo kosong');
+      var daily = j.daily || {};
+      var dayIdx = 0;
+      var today = String(j.current.time || '').slice(0, 10);
+      if (Array.isArray(daily.time)) {
+        var found = daily.time.indexOf(today);
+        if (found >= 0) dayIdx = found;
+      }
+      var at = function (arr, i) { return Array.isArray(arr) ? arr[i] : null; };
+      var w = normalizeWeather({
+        temp: j.current.temperature_2m, feels: j.current.apparent_temperature,
+        code: j.current.weather_code, isDay: j.current.is_day,
+        cloud: j.current.cloud_cover, precip: j.current.precipitation,
+        rain: j.current.rain, showers: j.current.showers, snowfall: j.current.snowfall,
+        wind: j.current.wind_speed_10m, windDir: j.current.wind_direction_10m,
+        gust: j.current.wind_gusts_10m,
+        max: at(daily.temperature_2m_max, dayIdx), min: at(daily.temperature_2m_min, dayIdx),
+        sunrise: wallMinutes(at(daily.sunrise, dayIdx)),
+        sunset: wallMinutes(at(daily.sunset, dayIdx)),
+        nextSunrise: wallMinutes(at(daily.sunrise, dayIdx + 1)),
+        tz: j.timezone, currentTime: j.current.time,
+        lat: w0.lat, lon: w0.lon, place: w0.label, at: new Date().toISOString()
+      }, w0);
       try { localStorage.setItem(WEATHER_KEY, JSON.stringify(w)); } catch (e) {}
-      showWeather(w, 'Open-Meteo, baru diambil');
+      /* Lokasi berubah saat pengambilan berjalan: hasil lama tidak
+         boleh menimpa cuaca lokasi baru. */
+      var nowPlace = activeWeather();
+      if (Math.abs(nowPlace.lat - w0.lat) < 0.01 && Math.abs(nowPlace.lon - w0.lon) < 0.01) {
+        showWeather(w, 'live');
+      }
+      return w;
     }).catch(function () {
       try {
-        var w = JSON.parse(lsGet(WEATHER_KEY, OLD_KEYS.weather) || 'null');
-        /* Cache cuaca tempat lain tidak boleh menyamar jadi cuaca di sini. */
-        if (w && Math.abs((w.lat || 0) - w0.lat) < 0.5 && Math.abs((w.lon || 0) - w0.lon) < 0.5) {
-          showWeather(w, 'Open-Meteo, dari cache ' + fmtTime(w.at)); return;
+        var cached = normalizeWeather(
+          JSON.parse(lsGet(WEATHER_KEY, OLD_KEYS.weather) || 'null'), w0);
+        /* Cache cuaca tempat lain tidak boleh menyamar jadi cuaca di sini,
+           dan cache yang tampil selalu berlabel waktu, bukan live. */
+        if (cached && Math.abs(cached.lat - w0.lat) < 0.5 &&
+            Math.abs(cached.lon - w0.lon) < 0.5) {
+          showWeather(cached, 'cache');
+          return cached;
         }
       } catch (e) {}
-      els['w-desc'].textContent = 'cuaca belum terambil';
-      els['w-detail'].textContent = 'Periksa koneksi, lalu muat ulang. Sumber: Open-Meteo';
+      if (!weatherState) {
+        weatherSource = 'belum';
+        els['w-desc'].textContent = 'cuaca belum terambil';
+        els['w-detail'].textContent = 'Periksa koneksi, lalu muat ulang. Sumber: Open-Meteo';
+        startSky();
+      }
+      return null;
+    }).then(function (w) {
+      if (weatherFetchKey === key) weatherFetch = null;
+      return w;
     });
+    return weatherFetch;
   }
 
-  function drawSky() {
-    var c = document.getElementById('sky'); if (!c) return;
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = innerWidth * dpr; c.height = innerHeight * dpr;
-    var x = c.getContext('2d'); x.scale(dpr, dpr);
-    /* Ambience mengikuti jam wilayah aktif, bukan jam mentah perangkat. */
-    var parts = {};
-    try {
-      new Intl.DateTimeFormat('en-GB', { timeZone: activeProfile().tz, hour12: false,
-        hour: '2-digit', minute: '2-digit', month: 'numeric' })
-        .formatToParts(new Date()).forEach(function (part) { parts[part.type] = part.value; });
-    } catch (e) {}
-    var now = new Date();
-    var mins = parts.hour != null
-      ? (Number(parts.hour) % 24) * 60 + Number(parts.minute)
-      : now.getHours() * 60 + now.getMinutes();
-    var month = parts.month != null ? Number(parts.month) - 1 : now.getMonth();
-    var sunrise = (month === 11 || month === 0) ? 7 * 60 + 36 : (month >= 5 && month <= 7) ? 5 * 60 + 12 : 6 * 60 + 18;
-    var sunset = (month === 11 || month === 0) ? 17 * 60 + 18 : (month >= 5 && month <= 7) ? 19 * 60 + 48 : 18 * 60 + 12;
-    var day = mins >= sunrise && mins <= sunset;
-    var g = x.createLinearGradient(0, 0, 0, innerHeight);
-    /* Ambience Sailfish: gradasi dalam menyatu, rona mengikuti jam —
-       siang teal terang, senja ungu-tembaga, malam biru sangat dalam.
-       Teks putih tipis tetap kontras di semua fase. */
-    if (day) { g.addColorStop(0, '#0d4256'); g.addColorStop(.5, '#082a3a'); g.addColorStop(1, '#03131e'); }
-    else if (mins > sunset && mins < sunset + 70) { g.addColorStop(0, '#2c2a4e'); g.addColorStop(.55, '#3a2c44'); g.addColorStop(1, '#120d1e'); }
-    else { g.addColorStop(0, '#07222f'); g.addColorStop(.55, '#04141f'); g.addColorStop(1, '#01070d'); }
-    x.fillStyle = g; x.fillRect(0, 0, innerWidth, innerHeight);
-    var p = day ? (mins - sunrise) / (sunset - sunrise) : ((mins - sunset + 1440) % 1440) / 720;
-    var sx = innerWidth * (0.12 + 0.76 * Math.min(1, Math.max(0, p)));
-    var sy = innerHeight * (0.34 - 0.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, p))));
-    /* Pijar aksen ambience mengikuti perjalanan matahari/bulan. */
-    var glow = x.createRadialGradient(sx, sy, 0, sx, sy, innerWidth * .55);
-    glow.addColorStop(0, day ? 'rgba(53,208,186,.34)' : 'rgba(120,170,220,.20)');
-    glow.addColorStop(1, 'rgba(53,208,186,0)');
-    x.fillStyle = glow; x.fillRect(0, 0, innerWidth, innerHeight);
-    if (day) {
-      x.fillStyle = 'rgba(255,226,160,.55)'; x.beginPath(); x.arc(sx, sy, 13, 0, 7); x.fill();
-      x.fillStyle = 'rgba(255,226,160,.22)'; x.beginPath(); x.arc(sx, sy, 34, 0, 7); x.fill();
-    } else {
-      x.fillStyle = 'rgba(243,234,210,.92)'; x.beginPath(); x.arc(sx, sy, 15, 0, 7); x.fill();
-      x.fillStyle = 'rgba(4,20,31,.92)'; x.beginPath(); x.arc(sx + 7, sy - 4, 13, 0, 7); x.fill();
-      x.fillStyle = 'rgba(255,255,255,.85)';
-      for (var i = 0; i < 70; i++) {
-        var px = (i * 137.5) % innerWidth, py = (i * 89.3) % (innerHeight * .65);
-        x.fillRect(px, py, 1.6, 1.6);
-      }
+  /* Palet langit per fase + kondisi: warna berubah nyata, bukan teal
+     yang sama terus. [atas, tengah, bawah, pijar, awan] RGB. */
+  var SKY_PALETTES = {
+    dayClear:    { top: [35, 116, 166], mid: [20, 82, 112],  bottom: [6, 32, 48],   glow: [255, 216, 145], cloud: [255, 255, 255] },
+    dayPartly:   { top: [43, 104, 142], mid: [25, 74, 99],   bottom: [7, 34, 50],   glow: [255, 224, 170], cloud: [240, 247, 250] },
+    dayOvercast: { top: [74, 96, 110],  mid: [52, 74, 88],   bottom: [18, 38, 50],  glow: [205, 218, 226], cloud: [196, 208, 216] },
+    dayRain:     { top: [48, 70, 88],   mid: [34, 56, 72],   bottom: [10, 28, 42],  glow: [170, 196, 214], cloud: [158, 176, 190] },
+    daySnow:     { top: [104, 132, 154], mid: [76, 104, 126], bottom: [28, 52, 70],  glow: [235, 244, 250], cloud: [242, 247, 250] },
+    dayFog:      { top: [104, 112, 118], mid: [82, 94, 100],  bottom: [34, 48, 54],  glow: [226, 230, 228], cloud: [214, 220, 220] },
+    dayThunder:  { top: [38, 44, 72],   mid: [30, 40, 64],   bottom: [8, 16, 32],   glow: [190, 200, 255], cloud: [112, 124, 152] },
+    dawn:        { top: [42, 52, 96],   mid: [96, 74, 96],   bottom: [24, 28, 48],  glow: [255, 176, 120], cloud: [232, 204, 198] },
+    dusk:        { top: [36, 38, 84],   mid: [104, 62, 82],  bottom: [18, 20, 42],  glow: [255, 154, 96],  cloud: [226, 188, 188] },
+    nightClear:  { top: [8, 24, 52],    mid: [6, 20, 40],    bottom: [2, 8, 18],    glow: [168, 200, 240], cloud: [150, 172, 200] },
+    nightCloudy: { top: [22, 34, 48],   mid: [16, 28, 40],   bottom: [4, 12, 22],   glow: [150, 176, 204], cloud: [104, 122, 140] },
+    nightRain:   { top: [20, 34, 50],   mid: [14, 28, 42],   bottom: [3, 10, 20],   glow: [150, 190, 220], cloud: [96, 116, 136] },
+    nightSnow:   { top: [42, 60, 80],   mid: [32, 48, 66],   bottom: [10, 22, 36],  glow: [220, 236, 248], cloud: [196, 212, 226] },
+    nightFog:    { top: [52, 60, 66],   mid: [40, 48, 54],   bottom: [14, 22, 28],  glow: [210, 218, 218], cloud: [168, 178, 180] },
+    nightThunder:{ top: [18, 22, 48],   mid: [14, 20, 42],   bottom: [3, 6, 18],    glow: [180, 192, 255], cloud: [88, 100, 132] }
+  };
+  function targetSkyPalette(phase, kind) {
+    if (phase === 'dawn') return SKY_PALETTES.dawn;
+    if (phase === 'dusk') return SKY_PALETTES.dusk;
+    if (phase === 'night') {
+      if (kind === 'thunder') return SKY_PALETTES.nightThunder;
+      if (kind === 'rain' || kind === 'drizzle') return SKY_PALETTES.nightRain;
+      if (kind === 'snow') return SKY_PALETTES.nightSnow;
+      if (kind === 'fog') return SKY_PALETTES.nightFog;
+      if (kind === 'overcast' || kind === 'partly') return SKY_PALETTES.nightCloudy;
+      return SKY_PALETTES.nightClear;
     }
-    var rainy = weatherCode != null && ((weatherCode >= 51 && weatherCode <= 67) || (weatherCode >= 80 && weatherCode <= 82) || weatherCode >= 95);
-    var snowy = weatherCode != null && ((weatherCode >= 71 && weatherCode <= 77) || weatherCode === 85 || weatherCode === 86);
-    if (rainy || snowy) {
-      x.strokeStyle = 'rgba(255,255,255,.45)'; x.fillStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 1.2;
-      for (var j = 0; j < 90; j++) {
-        var rx = (j * 71.7) % innerWidth, ry = (j * 53.9) % innerHeight;
-        if (snowy) { x.beginPath(); x.arc(rx, ry, 2, 0, 7); x.fill(); }
-        else { x.beginPath(); x.moveTo(rx, ry); x.lineTo(rx - 4, ry + 13); x.stroke(); }
-      }
-    }
+    if (kind === 'thunder') return SKY_PALETTES.dayThunder;
+    if (kind === 'rain' || kind === 'drizzle') return SKY_PALETTES.dayRain;
+    if (kind === 'snow') return SKY_PALETTES.daySnow;
+    if (kind === 'fog') return SKY_PALETTES.dayFog;
+    if (kind === 'overcast') return SKY_PALETTES.dayOvercast;
+    if (kind === 'partly') return SKY_PALETTES.dayPartly;
+    return SKY_PALETTES.dayClear;
   }
+  function clonePalette(p) {
+    var out = {};
+    Object.keys(p).forEach(function (k) { out[k] = p[k].slice(); });
+    return out;
+  }
+  function rgba(c, a) {
+    return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' +
+      Math.round(c[2]) + ',' + a + ')';
+  }
+  function initSkyParticles() {
+    var rnd = function (seed) {
+      var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    var make = function (n, base) {
+      var arr = [];
+      for (var i = 0; i < n; i++) {
+        arr.push({ x: rnd(base + i * 3 + 1), y: rnd(base + i * 3 + 2),
+          s: 0.45 + rnd(base + i * 3 + 3) * 0.9,
+          p: rnd(base + i * 7 + 4) * Math.PI * 2 });
+      }
+      return arr;
+    };
+    skyParticles = {
+      stars: make(120, 11), clouds: make(20, 101),
+      rain: make(170, 211), snow: make(150, 307), fog: make(8, 401)
+    };
+  }
+  function sunMoonProgress(w, mins, phase) {
+    var sunrise = w && w.sunrise != null ? w.sunrise : 390;
+    var sunset = w && w.sunset != null ? w.sunset : 1090;
+    if (phase === 'day' || phase === 'dawn' || phase === 'dusk') {
+      if (mins >= sunrise - 50 && mins <= sunset + 50) {
+        return clamp((mins - sunrise) / Math.max(60, sunset - sunrise), 0, 1);
+      }
+    }
+    var nextSunrise = (w && w.nextSunrise != null ? w.nextSunrise : sunrise) + 1440;
+    if (mins > sunset) return clamp((mins - sunset) / Math.max(60, nextSunrise - sunset), 0, 1);
+    var prevSunset = sunset - 1440;
+    return clamp((mins + 1440 - prevSunset) / Math.max(60, sunrise + 1440 - prevSunset), 0, 1);
+  }
+  function drawSkyFrame(nowMs, snap) {
+    var c = document.getElementById('sky');
+    if (!c) return;
+    var W = window.innerWidth || 360, H = window.innerHeight || 640;
+    var dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
+      c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    }
+    var x = c.getContext('2d');
+    if (!x) return;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!skyParticles) initSkyParticles();
+    var w = weatherState;
+    var cond = weatherCondition(w);
+    var mins = weatherWallMinutes(w);
+    var phase = skyPhase(w, mins);
+    var target = targetSkyPalette(phase, cond.kind);
+    if (!skyPalette || snap || reducedMotion) skyPalette = clonePalette(target);
+    else {
+      Object.keys(target).forEach(function (k) {
+        for (var i = 0; i < 3; i++) {
+          skyPalette[k][i] += (target[k][i] - skyPalette[k][i]) * 0.045;
+        }
+      });
+    }
+    var pal = skyPalette;
+    var t = reducedMotion ? 0 : nowMs / 1000;
+    var cloudCover = w ? w.cloud : 45;
+    var wind = w ? w.wind : 8;
+    var gust = w ? w.gust : wind;
+    var windRad = ((w ? w.windDir : 270) * Math.PI) / 180;
+    /* Arah angin meteorologi = dari mana; gerakan awan/hujan sebaliknya. */
+    var windX = -Math.sin(windRad), windY = Math.cos(windRad);
+    var windSpeed = clamp((wind + gust) / 2 / 90, 0.04, 0.55);
+
+    var g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, rgba(pal.top, 1));
+    g.addColorStop(0.52, rgba(pal.mid, 1));
+    g.addColorStop(1, rgba(pal.bottom, 1));
+    x.fillStyle = g;
+    x.fillRect(0, 0, W, H);
+
+    var progress = sunMoonProgress(w, mins, phase);
+    var sx = W * (0.10 + 0.80 * progress);
+    var sy = H * (0.36 - 0.24 * Math.sin(Math.PI * progress));
+    var horizon = x.createRadialGradient(sx, H * 0.72, 0, sx, H * 0.72, W * 0.85);
+    var horizonAlpha = phase === 'dawn' || phase === 'dusk' ? 0.42
+      : phase === 'day' ? 0.16 : 0.08;
+    horizon.addColorStop(0, rgba(pal.glow, horizonAlpha));
+    horizon.addColorStop(1, rgba(pal.glow, 0));
+    x.fillStyle = horizon;
+    x.fillRect(0, 0, W, H);
+
+    /* Bintang hanya malam yang cukup cerah. */
+    var starAlpha = phase === 'night'
+      ? clamp((72 - cloudCover) / 72, 0, 1) * (cond.kind === 'clear' ? 1 : 0.45)
+      : phase === 'dawn' || phase === 'dusk' ? clamp((55 - cloudCover) / 55, 0, 1) * 0.35 : 0;
+    if (starAlpha > 0.02) {
+      skyParticles.stars.forEach(function (st) {
+        var tw = 0.55 + 0.45 * Math.sin(t * 1.4 + st.p);
+        x.fillStyle = 'rgba(255,255,255,' + (starAlpha * tw * 0.85).toFixed(3) + ')';
+        var r = st.s * 1.25;
+        x.beginPath();
+        x.arc(st.x * W, st.y * H * 0.68, r, 0, 7);
+        x.fill();
+      });
+    }
+
+    /* Matahari/bulan mengikuti sunrise/sunset dan jam; awan tebal
+       meredupkannya, tidak menghilangkannya sama sekali. */
+    var bodyAlpha = clamp(1 - cloudCover / 135, 0.22, 1);
+    var glow = x.createRadialGradient(sx, sy, 0, sx, sy, W * 0.52);
+    glow.addColorStop(0, rgba(pal.glow, (phase === 'night' ? 0.20 : 0.36) * bodyAlpha));
+    glow.addColorStop(1, rgba(pal.glow, 0));
+    x.fillStyle = glow;
+    x.fillRect(0, 0, W, H);
+    if (phase === 'night') {
+      x.fillStyle = 'rgba(243,236,216,' + (0.94 * bodyAlpha).toFixed(3) + ')';
+      x.beginPath(); x.arc(sx, sy, 16, 0, 7); x.fill();
+      /* Fase bulan perkiraan dari siklus sinodis 29,53 hari. */
+      var age = ((Date.now() / 86400000) % 29.53 + 29.53) % 29.53;
+      var phaseFrac = age / 29.53;
+      var shadowOff = Math.cos(phaseFrac * Math.PI * 2) * 13;
+      x.fillStyle = rgba(pal.top, 0.96 * bodyAlpha);
+      x.beginPath(); x.arc(sx + shadowOff, sy - 3, 14, 0, 7); x.fill();
+    } else {
+      var sunR = phase === 'dawn' || phase === 'dusk' ? 19 : 15;
+      x.fillStyle = rgba(pal.glow, 0.30 * bodyAlpha);
+      x.beginPath(); x.arc(sx, sy, sunR * 2.3, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,232,178,' + (0.96 * bodyAlpha).toFixed(3) + ')';
+      x.beginPath(); x.arc(sx, sy, sunR, 0, 7); x.fill();
+    }
+
+    /* Awan bergerak sesuai tutupan awan dan angin. */
+    var cloudCount = Math.round(clamp(2 + cloudCover / 100 * 17, 2, 19));
+    if (cond.kind === 'clear' && cloudCover < 18) cloudCount = Math.min(cloudCount, 4);
+    var cloudAlpha = phase === 'night' ? 0.20 : cond.kind === 'overcast' ? 0.34 : 0.27;
+    for (var ci = 0; ci < cloudCount; ci++) {
+      var cl = skyParticles.clouds[ci];
+      var drift = (cl.x + t * windSpeed * 0.012 * cl.s * (windX || 0.25)) % 1.35;
+      if (drift < 0) drift += 1.35;
+      var cx = (drift - 0.17) * W;
+      var cy = (0.04 + cl.y * 0.42 + Math.sin(t * 0.05 + cl.p) * 0.006) * H;
+      var cw = (74 + cl.s * 118) * (0.75 + cloudCover / 220);
+      var ch = cw * 0.30;
+      for (var puff = 0; puff < 5; puff++) {
+        var px = cx + (puff - 2) * cw * 0.20;
+        var py = cy + Math.sin(cl.p + puff * 1.7) * ch * 0.20;
+        var pr = cw * (0.24 + ((puff * 37) % 10) / 55);
+        var cg = x.createRadialGradient(px, py, 0, px, py, pr);
+        cg.addColorStop(0, rgba(pal.cloud, cloudAlpha));
+        cg.addColorStop(1, rgba(pal.cloud, 0));
+        x.fillStyle = cg;
+        x.save();
+        x.translate(px, py);
+        x.scale(1, 0.52);
+        x.beginPath(); x.arc(0, 0, pr, 0, 7); x.fill();
+        x.restore();
+      }
+    }
+
+    /* Kabut berlapis bergerak pelan. */
+    if (cond.kind === 'fog') {
+      skyParticles.fog.forEach(function (fg, i) {
+        var fy = H * (0.16 + i * 0.105) + Math.sin(t * 0.12 + fg.p) * 5;
+        var fx = ((fg.x + t * 0.004 * (windX || 0.3)) % 1.3 - 0.15) * W;
+        var fgGrad = x.createRadialGradient(fx, fy, 0, fx, fy, W * 0.72);
+        fgGrad.addColorStop(0, rgba(pal.cloud, 0.20 * cond.intensity));
+        fgGrad.addColorStop(1, rgba(pal.cloud, 0));
+        x.fillStyle = fgGrad;
+        x.save();
+        x.translate(fx, fy);
+        x.scale(1, 0.16);
+        x.beginPath(); x.arc(0, 0, W * 0.72, 0, 7); x.fill();
+        x.restore();
+      });
+    }
+
+    /* Hujan garis miring sesuai angin; salju melayang. */
+    if (cond.kind === 'rain' || cond.kind === 'drizzle' || cond.kind === 'thunder') {
+      var rainCount = Math.round(42 + cond.intensity * 118);
+      var slant = clamp(windX * (4 + wind * 0.28), -16, 16);
+      x.strokeStyle = 'rgba(214,232,246,' + (cond.kind === 'drizzle' ? 0.34 : 0.48) + ')';
+      x.lineWidth = 1.15;
+      x.lineCap = 'round';
+      x.beginPath();
+      for (var ri = 0; ri < rainCount; ri++) {
+        var rp = skyParticles.rain[ri];
+        var speed = 0.55 + rp.s * 0.55;
+        var ry = ((rp.y + t * speed * (0.55 + cond.intensity * 0.55)) % 1.08 - 0.04) * H;
+        var rx = ((rp.x + t * windX * windSpeed * 0.05) % 1.08 - 0.04) * W;
+        var len = (cond.kind === 'drizzle' ? 8 : 13) + rp.s * 9;
+        x.moveTo(rx, ry);
+        x.lineTo(rx + slant, ry + len);
+      }
+      x.stroke();
+    }
+    if (cond.kind === 'snow') {
+      var snowCount = Math.round(48 + cond.intensity * 92);
+      for (var si = 0; si < snowCount; si++) {
+        var sp = skyParticles.snow[si];
+        var fall = 0.035 + sp.s * 0.045;
+        var syy = ((sp.y + t * fall) % 1.06 - 0.03) * H;
+        var sxx = ((sp.x + Math.sin(t * (0.7 + sp.s) + sp.p) * 0.012 +
+          t * windX * windSpeed * 0.018) % 1.06 - 0.03) * W;
+        x.fillStyle = 'rgba(255,255,255,' + (0.52 + sp.s * 0.34).toFixed(3) + ')';
+        x.beginPath();
+        x.arc(sxx, syy, 1.1 + sp.s * 1.9, 0, 7);
+        x.fill();
+      }
+    }
+
+    /* Badai petir: kilat samar berkala, bukan strobo. */
+    if (cond.kind === 'thunder' && !reducedMotion) {
+      var cycle = Math.floor(t / 4.2);
+      var frac = (t % 4.2) / 4.2;
+      var seed = Math.abs(Math.sin(cycle * 91.7)) ;
+      if (seed > 0.38 && frac < 0.045) {
+        x.fillStyle = 'rgba(214,224,255,' + (0.16 * (1 - frac / 0.045)).toFixed(3) + ')';
+        x.fillRect(0, 0, W, H);
+        var bx = W * (0.22 + seed * 0.56), by = H * 0.10;
+        x.strokeStyle = 'rgba(235,240,255,0.62)';
+        x.lineWidth = 2;
+        x.beginPath();
+        x.moveTo(bx, by);
+        x.lineTo(bx - 13, by + 42);
+        x.lineTo(bx + 3, by + 42);
+        x.lineTo(bx - 17, by + 92);
+        x.stroke();
+      }
+    }
+
+    /* Vignette halus agar tepi tetap elegan dan teks kontras. */
+    var vig = x.createLinearGradient(0, H * 0.55, 0, H);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.24)');
+    x.fillStyle = vig;
+    x.fillRect(0, 0, W, H);
+    document.documentElement.setAttribute('data-sky-phase', phase);
+    document.documentElement.setAttribute('data-sky-condition', cond.kind);
+  }
+  function skyLoop(ts) {
+    skyRaf = 0;
+    if (document.hidden || reducedMotion) return;
+    if (ts - skyLastFrame >= 33) {
+      skyLastFrame = ts;
+      drawSkyFrame(ts, false);
+    }
+    skyRaf = requestAnimationFrame(skyLoop);
+  }
+  function startSky() {
+    drawSkyFrame(performance.now(), false);
+    if (document.hidden || reducedMotion || skyRaf) return;
+    skyRaf = requestAnimationFrame(skyLoop);
+  }
+  function stopSky() {
+    if (skyRaf) cancelAnimationFrame(skyRaf);
+    skyRaf = 0;
+  }
+  function drawSky() { startSky(); }
 
   /* ---------- Render ---------- */
   function fmtTime(iso) {
@@ -1534,9 +2002,11 @@
   }
   /* Jumlah per filter: yang akan tampil bila filter itu diketuk,
      filter lain yang sedang aktif tetap dihormati. */
-  var CAT_SHORT = { semua: 'Semua', darurat: 'Darurat', keselamatan: 'Keselamatan',
+  /* Label pil pendek satu baris (v3.9): nama lengkap tetap di
+     aria-label, label terlihat tidak patah di tengah kata. */
+  var CAT_SHORT = { semua: 'Semua', darurat: 'Siaga', keselamatan: 'Aman',
     lokal: 'Lokal', cuaca: 'Cuaca', acara: 'Acara', jalan: 'Jalan',
-    sipil: 'Sipil', visa: 'Visa E-9', pmi: 'PMI' };
+    sipil: 'Sipil', visa: 'E-9', pmi: 'PMI' };
   function renderFilterCounts() {
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
@@ -2487,6 +2957,7 @@
   var refreshing = false;
   function refresh(force) {
     if (refreshing) {
+      loadWeather(true);
       /* Klik refresh saat pengambilan berjalan tetap diberi umpan balik,
          bukan diam seperti bug lapangan. */
       els['net-badge'].textContent = 'Memuat ulang…';
@@ -2510,7 +2981,7 @@
     els.status.textContent = 'Mengambil berita terbaru dari sumber ' +
       activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
     state.feedLog = [];
-    loadWeather();
+    loadWeather(!!force);
     var gotPartial = false;
     return fetchAllFeeds(!!force, function (groups) {
       var partial = dedupe([].concat.apply([], groups));
@@ -2739,13 +3210,19 @@
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
       if (id === 'semua') return;
-      /* Label pendek tanpa "hari ini": tab grid membungkus, tidak
-         digeser jauh ke kiri dan tidak kepotong tepi (v3.7). */
+      /* Label pil pendek satu baris (v3.9), nama lengkap di
+         aria-label/title agar tidak patah di tengah kata. */
       var label = b.querySelector('.filter-label');
-      if (label) label.textContent = regionLabel(id);
+      if (label) label.textContent = regionShortLabel(regionLabel(id));
       b.setAttribute('aria-label', regionLabel(id) + ' hari ini');
+      b.setAttribute('title', regionLabel(id) + ' hari ini');
     });
-    els['weather-place'].textContent = 'Cuaca ' + activeWeather().label;
+    document.querySelectorAll('[data-cat]').forEach(function (b) {
+      var label = b.querySelector('.filter-label');
+      var short = CAT_SHORT[b.getAttribute('data-cat')];
+      if (label && short) label.textContent = short;
+    });
+    if (!weatherState) els['weather-place'].textContent = 'Cuaca ' + activeWeather().label;
     els['weather-current'].textContent = 'Koordinat cuaca sekarang: ' + settings.weather.label +
       ' (' + settings.weather.lat + ', ' + settings.weather.lon + ').';
     settings.regions.forEach(function (r, i) {
@@ -2828,7 +3305,7 @@
         } else {
           els['settings-status'].textContent = note + ' Koordinat cuaca belum ketemu otomatis, cari manual di panel ini.';
         }
-        loadWeather();
+        loadWeather(true);
       }).catch(function () {
         els['settings-status'].textContent = note + ' Pencarian koordinat cuaca gagal, isi manual bila perlu.';
       });
@@ -3009,9 +3486,19 @@
       if (Notification.permission === 'granted') notifyNewAlerts();
     }).catch(function () { updateNotifyBtn(); });
   });
-  window.addEventListener('online', render);
+  window.addEventListener('online', function () { render(); loadWeather(true); });
   window.addEventListener('offline', render);
-  window.addEventListener('resize', drawSky);
+  window.addEventListener('resize', function () { drawSkyFrame(performance.now(), false); startSky(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { stopSky(); return; }
+    startSky();
+    /* Kembali terlihat: cuaca diperbarui bila sudah basi >2 menit,
+       agar background benar-benar mengikuti kondisi sekarang. */
+    if (Date.now() - weatherLastFetchAt > 120000) loadWeather(true);
+  });
+  setInterval(function () {
+    if (!document.hidden) loadWeather(false);
+  }, WEATHER_REFRESH_MS);
 
   /* Di APK aset sudah offline dari dalam paket; service worker di WebView
      lewat origin appassets tidak diperlukan dan bisa mengganggu. */
@@ -3038,10 +3525,13 @@
     setRegion: setRegion, scrollShelf: scrollShelf, dedupe: dedupe,
     fixTranslationTerms: fixTranslationTerms, renderDiag: renderDiag,
     detectKeywords: detectKeywords,
-    isPmiRelevant: isPmiRelevant, splitTextChunks: splitTextChunks };
+    isPmiRelevant: isPmiRelevant, splitTextChunks: splitTextChunks,
+    weather: function () { return weatherState; },
+    weatherSource: function () { return weatherSource; },
+    loadWeather: loadWeather, regionShortLabel: regionShortLabel };
   applySettingsToUi();
   tickClock(); setInterval(tickClock, 30000);
-  drawSky(); setInterval(drawSky, 300000);
+  startSky();
   loadCache(); render();
   refresh();
 })();
