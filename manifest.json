@@ -1,1 +1,24 @@
-{"background_color": "#0c1a2b", "categories": ["news", "utilities"], "description": "Berita lokal sekitar tempat tinggal atau lokasimu saat ini, diterjemahkan ke Bahasa Indonesia. Ikuti GPS atau atur wilayah manual.", "display": "standalone", "icons": [{"purpose": "any maskable", "sizes": "any", "src": "./icon.svg", "type": "image/svg+xml"}], "id": "./index.html", "lang": "id", "name": "Teman Saenghwal", "scope": "./", "short_name": "Teman Saenghwal", "start_url": "./index.html", "theme_color": "#0c1a2b"}
+{
+  "background_color": "#04141f",
+  "categories": [
+    "news",
+    "utilities"
+  ],
+  "description": "Berita lokal sekitar tempat tinggal atau lokasimu saat ini, diterjemahkan ke Bahasa Indonesia. Ikuti GPS atau atur wilayah manual.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any maskable",
+      "sizes": "any",
+      "src": "./icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": "./index.html",
+  "lang": "id",
+  "name": "Teman Saenghwal",
+  "scope": "./",
+  "short_name": "Teman Saenghwal",
+  "start_url": "./index.html",
+  "theme_color": "#07303a"
+}

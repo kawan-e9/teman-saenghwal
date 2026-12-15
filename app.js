@@ -1,5 +1,8 @@
 'use strict';
-/* Teman Saenghwal v1.5 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v2.0 — 생활, kehidupan sehari-hari.
+   UI ala Sailfish OS: ambience gradasi dalam satu aksen, daftar baris
+   transparan garis rambut, pulley menu tarik dari atas, geser horizontal
+   antar halaman wilayah. Fungsi v1.5 utuh.
    Berita sekitar wilayah manual (bawaan Daeso/Eumseong/Geumwang) atau
    mengikuti GPS pengguna: reverse geocoding tanpa kunci menentukan kota dan
    negara, edisi serta bahasa berita mengikuti negara itu (Korea, Jepang,
@@ -17,7 +20,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '1.5';
+  var APP_VERSION = '2.0';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
@@ -297,7 +300,8 @@
    'reader', 'reader-backdrop', 'reader-close', 'reader-tags', 'reader-title', 'reader-original',
    'reader-meta', 'reader-summary', 'reader-inti', 'reader-article', 'reader-article-status',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
-   'reader-desc-status', 'reader-source', 'reader-google', 'app-version']
+   'reader-desc-status', 'reader-source', 'reader-google', 'app-version',
+   'pulley', 'pulley-menu', 'pulley-handle', 'settings-open-btn', 'page-dots', 'shell']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -626,7 +630,7 @@
   function keywordSummary(it) {
     var bits = [CAT_LABEL[it.cat], itemRegionLabel(it)];
     if (it.keywords.length) bits.push('kata kunci: ' + it.keywords.join(', '));
-    return bits.join(' · ') + '. Judul asli tampil di kartu; ketuk kartu untuk intinya.';
+    return bits.join(' · ') + '. Judul asli tampil di bawahnya; ketuk baris untuk intinya.';
   }
 
   /* ---------- Cuaca Open-Meteo + langit ---------- */
@@ -679,25 +683,43 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = innerWidth * dpr; c.height = innerHeight * dpr;
     var x = c.getContext('2d'); x.scale(dpr, dpr);
-    var now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
-    var month = now.getMonth();
+    /* Ambience mengikuti jam wilayah aktif, bukan jam mentah perangkat. */
+    var parts = {};
+    try {
+      new Intl.DateTimeFormat('en-GB', { timeZone: activeProfile().tz, hour12: false,
+        hour: '2-digit', minute: '2-digit', month: 'numeric' })
+        .formatToParts(new Date()).forEach(function (part) { parts[part.type] = part.value; });
+    } catch (e) {}
+    var now = new Date();
+    var mins = parts.hour != null
+      ? (Number(parts.hour) % 24) * 60 + Number(parts.minute)
+      : now.getHours() * 60 + now.getMinutes();
+    var month = parts.month != null ? Number(parts.month) - 1 : now.getMonth();
     var sunrise = (month === 11 || month === 0) ? 7 * 60 + 36 : (month >= 5 && month <= 7) ? 5 * 60 + 12 : 6 * 60 + 18;
     var sunset = (month === 11 || month === 0) ? 17 * 60 + 18 : (month >= 5 && month <= 7) ? 19 * 60 + 48 : 18 * 60 + 12;
     var day = mins >= sunrise && mins <= sunset;
     var g = x.createLinearGradient(0, 0, 0, innerHeight);
-    if (day) { g.addColorStop(0, '#7fb2dd'); g.addColorStop(.55, '#c8ddef'); g.addColorStop(1, '#eef3f7'); }
-    else if (mins > sunset && mins < sunset + 70) { g.addColorStop(0, '#33456e'); g.addColorStop(.6, '#8a6a7a'); g.addColorStop(1, '#d9a06b'); }
-    else { g.addColorStop(0, '#081426'); g.addColorStop(.6, '#10233d'); g.addColorStop(1, '#1b3350'); }
+    /* Ambience Sailfish: gradasi dalam menyatu, rona mengikuti jam —
+       siang teal terang, senja ungu-tembaga, malam biru sangat dalam.
+       Teks putih tipis tetap kontras di semua fase. */
+    if (day) { g.addColorStop(0, '#0d4256'); g.addColorStop(.5, '#082a3a'); g.addColorStop(1, '#03131e'); }
+    else if (mins > sunset && mins < sunset + 70) { g.addColorStop(0, '#2c2a4e'); g.addColorStop(.55, '#3a2c44'); g.addColorStop(1, '#120d1e'); }
+    else { g.addColorStop(0, '#07222f'); g.addColorStop(.55, '#04141f'); g.addColorStop(1, '#01070d'); }
     x.fillStyle = g; x.fillRect(0, 0, innerWidth, innerHeight);
     var p = day ? (mins - sunrise) / (sunset - sunrise) : ((mins - sunset + 1440) % 1440) / 720;
     var sx = innerWidth * (0.12 + 0.76 * Math.min(1, Math.max(0, p)));
     var sy = innerHeight * (0.34 - 0.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, p))));
+    /* Pijar aksen ambience mengikuti perjalanan matahari/bulan. */
+    var glow = x.createRadialGradient(sx, sy, 0, sx, sy, innerWidth * .55);
+    glow.addColorStop(0, day ? 'rgba(53,208,186,.34)' : 'rgba(120,170,220,.20)');
+    glow.addColorStop(1, 'rgba(53,208,186,0)');
+    x.fillStyle = glow; x.fillRect(0, 0, innerWidth, innerHeight);
     if (day) {
-      x.fillStyle = 'rgba(255,214,110,.95)'; x.beginPath(); x.arc(sx, sy, 30, 0, 7); x.fill();
-      x.fillStyle = 'rgba(255,214,110,.25)'; x.beginPath(); x.arc(sx, sy, 52, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,226,160,.9)'; x.beginPath(); x.arc(sx, sy, 17, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,226,160,.22)'; x.beginPath(); x.arc(sx, sy, 34, 0, 7); x.fill();
     } else {
-      x.fillStyle = '#f3ead2'; x.beginPath(); x.arc(sx, sy, 22, 0, 7); x.fill();
-      x.fillStyle = 'rgba(16,35,61,.9)'; x.beginPath(); x.arc(sx + 10, sy - 6, 19, 0, 7); x.fill();
+      x.fillStyle = 'rgba(243,234,210,.92)'; x.beginPath(); x.arc(sx, sy, 15, 0, 7); x.fill();
+      x.fillStyle = 'rgba(4,20,31,.92)'; x.beginPath(); x.arc(sx + 7, sy - 4, 13, 0, 7); x.fill();
       x.fillStyle = 'rgba(255,255,255,.85)';
       for (var i = 0; i < 70; i++) {
         var px = (i * 137.5) % innerWidth, py = (i * 89.3) % (innerHeight * .65);
@@ -1188,19 +1210,33 @@
   }
   function updateNotifyBtn() {
     var btn = els['notify-btn'];
+    var label = btn.querySelector('span') || btn;
     if (!('Notification' in window)) {
-      btn.textContent = 'Notifikasi peringatan tidak didukung browser ini';
+      label.textContent = 'Notifikasi peringatan tidak didukung browser ini';
       btn.disabled = true;
     } else if (Notification.permission === 'granted') {
-      btn.textContent = 'Notifikasi peringatan aktif (saat aplikasi terbuka)';
+      label.textContent = 'Notifikasi peringatan aktif (saat aplikasi terbuka)';
     } else if (Notification.permission === 'denied') {
-      btn.textContent = 'Notifikasi ditolak — ubah di pengaturan browser';
+      label.textContent = 'Notifikasi ditolak — ubah di pengaturan browser';
     } else {
-      btn.textContent = 'Aktifkan notifikasi peringatan';
+      label.textContent = 'Aktifkan notifikasi peringatan';
     }
   }
 
+  var REGION_PAGES = ['semua', 'wilayah1', 'wilayah2', 'wilayah3'];
+  function syncPageIndicator() {
+    var idx = REGION_PAGES.indexOf(state.region);
+    if (els['page-dots']) {
+      els['page-dots'].querySelectorAll('.page-dot').forEach(function (dot, i) {
+        dot.classList.toggle('active', i === idx);
+      });
+    }
+    document.querySelectorAll('[data-region]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-region') === state.region);
+    });
+  }
   function render() {
+    syncPageIndicator();
     renderAlerts();
     var items = filtered();
     var regionName = state.region === 'semua' ? 'Semua wilayah' : regionLabel(state.region) + ' hari ini';
@@ -1464,7 +1500,7 @@
         ' · ' + settings.location.countryName + ' (' + settings.location.localName + '). ' +
         'Ketuk lagi untuk memperbarui posisi.'
       : 'Mode manual: ' + settings.regions.map(function (r) { return r.label; }).join(', ') +
-        '. Ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.';
+        '. Tarik menu dari atas lalu ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.';
     updateNotifyBtn();
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
@@ -1572,12 +1608,24 @@
     refresh();
   }
 
+  /* ---------- Navigasi halaman ala Sailfish ----------
+     Halaman wilayah: Semua -> wilayah1 -> wilayah2 -> wilayah3.
+     Ketuk nama halaman, geser horizontal pada daftar, atau tombol panah
+     keyboard. Titik kecil di bawah nama halaman menunjukkan posisi.
+     Kategori adalah baris teks yang digeser menyamping. */
+  function setRegion(id) {
+    if (REGION_PAGES.indexOf(id) < 0) return;
+    state.region = id;
+    render();
+  }
+  function stepRegion(dir) {
+    var idx = REGION_PAGES.indexOf(state.region) + dir;
+    if (idx < 0 || idx >= REGION_PAGES.length) return false;
+    setRegion(REGION_PAGES[idx]);
+    return true;
+  }
   document.querySelectorAll('[data-region]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      state.region = b.getAttribute('data-region');
-      document.querySelectorAll('[data-region]').forEach(function (x) { x.classList.toggle('active', x === b); });
-      render();
-    });
+    b.addEventListener('click', function () { setRegion(b.getAttribute('data-region')); });
   });
   document.querySelectorAll('[data-cat]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -1586,10 +1634,118 @@
       render();
     });
   });
+  document.addEventListener('keydown', function (e) {
+    if (!els.reader.hidden) return;
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowRight') stepRegion(1);
+    else if (e.key === 'ArrowLeft') stepRegion(-1);
+  });
+  /* Geser horizontal pada daftar berita berpindah halaman wilayah.
+     Daftar mengikuti jari sedikit sebagai umpan balik; klik kartu sesudah
+     geseran ditahan agar tidak membuka lembar baca tanpa sengaja. */
+  var swipe = null, swipeSuppressClick = false;
+  els.list.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) { swipe = null; return; }
+    var t = e.touches[0];
+    swipe = { x: t.clientX, y: t.clientY, dx: 0, horizontal: false };
+  }, { passive: true });
+  els.list.addEventListener('touchmove', function (e) {
+    if (!swipe || e.touches.length !== 1) return;
+    var t = e.touches[0];
+    var dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+    if (!swipe.horizontal && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      swipe.horizontal = true;
+    }
+    if (swipe.horizontal) {
+      swipe.dx = dx;
+      els.list.style.transform = 'translateX(' + Math.round(dx * 0.35) + 'px)';
+      els.list.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 420));
+    }
+  }, { passive: true });
+  function endSwipe() {
+    if (!swipe) return;
+    var dx = swipe.dx, wasHorizontal = swipe.horizontal;
+    swipe = null;
+    els.list.style.transition = 'transform .22s ease, opacity .22s ease';
+    els.list.style.transform = '';
+    els.list.style.opacity = '';
+    setTimeout(function () { els.list.style.transition = ''; }, 240);
+    if (wasHorizontal && Math.abs(dx) > 64) {
+      swipeSuppressClick = true;
+      setTimeout(function () { swipeSuppressClick = false; }, 350);
+      stepRegion(dx < 0 ? 1 : -1);
+    }
+  }
+  els.list.addEventListener('touchend', endSwipe, { passive: true });
+  els.list.addEventListener('touchcancel', endSwipe, { passive: true });
+
+  /* ---------- Pulley menu ala Sailfish OS ----------
+     Tarik pegangan di paling atas ke bawah: menu turun mengikuti jari,
+     item yang tersorot aksen berubah mengikuti jarak tarikan, lepas untuk
+     menjalankan item tersorot. Ketuk pegangan untuk membuka/menutup
+     (jalan untuk mouse dan sarung tangan), lalu ketuk itemnya. */
+  var pulleyItems = Array.prototype.slice.call(
+    els['pulley-menu'].querySelectorAll('.pulley-item'));
+  var PULLEY_ITEM_H = 58;
+  function setPulleyOpen(open) {
+    els.pulley.classList.toggle('open', open);
+    els['pulley-handle'].setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) highlightPulley(-1);
+  }
+  function highlightPulley(idx) {
+    pulleyItems.forEach(function (item, i) {
+      item.classList.toggle('highlight', i === idx);
+    });
+  }
+  var pulleyDrag = null;
+  els['pulley-handle'].addEventListener('pointerdown', function (e) {
+    pulleyDrag = { y: e.clientY, dy: 0, wasOpen: els.pulley.classList.contains('open') };
+    try { els['pulley-handle'].setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  els['pulley-handle'].addEventListener('pointermove', function (e) {
+    if (!pulleyDrag) return;
+    pulleyDrag.dy = e.clientY - pulleyDrag.y;
+    if (pulleyDrag.dy > 8 && !pulleyDrag.wasOpen) {
+      var h = Math.min(pulleyItems.length * PULLEY_ITEM_H, pulleyDrag.dy);
+      els['pulley-menu'].style.maxHeight = h + 'px';
+      highlightPulley(Math.min(pulleyItems.length - 1,
+        Math.floor(pulleyDrag.dy / PULLEY_ITEM_H)));
+    }
+  });
+  function endPulleyDrag() {
+    if (!pulleyDrag) return;
+    var dy = pulleyDrag.dy, wasOpen = pulleyDrag.wasOpen;
+    pulleyDrag = null;
+    els['pulley-menu'].style.maxHeight = '';
+    if (!wasOpen && dy > PULLEY_ITEM_H * 0.6) {
+      var idx = Math.min(pulleyItems.length - 1, Math.floor(dy / PULLEY_ITEM_H));
+      setPulleyOpen(false);
+      if (!pulleyItems[idx].disabled) pulleyItems[idx].click();
+    } else if (Math.abs(dy) <= 8) {
+      setPulleyOpen(!wasOpen);
+    } else {
+      setPulleyOpen(wasOpen);
+    }
+  }
+  els['pulley-handle'].addEventListener('pointerup', endPulleyDrag);
+  els['pulley-handle'].addEventListener('pointercancel', endPulleyDrag);
+  pulleyItems.forEach(function (item) {
+    item.addEventListener('click', function () { setPulleyOpen(false); });
+  });
+  els['settings-open-btn'].addEventListener('click', function () {
+    var panel = document.getElementById('settings-panel');
+    if (!panel) return;
+    panel.open = true;
+    setTimeout(function () {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  });
   els.refresh.addEventListener('click', refresh);
   /* Klik kartu atau tombol Baca membuka lembar baca di dalam aplikasi.
      Tautan Berita asli / Google Translate tetap jalan sebagai tautan. */
   els.list.addEventListener('click', function (e) {
+    if (swipeSuppressClick) return;
     if (e.target.closest('a')) return;
     var card = e.target.closest('[data-idx]');
     if (card) openReader(Number(card.getAttribute('data-idx')));
@@ -1648,7 +1804,9 @@
     reverseGeocode: reverseGeocode, alertItems: alertItems,
     translateAlertPaste: translateAlertPaste, extractAlertInti: extractAlertInti,
     detectAlertLang: detectAlertLang,
-    openReader: openReader, closeReader: closeReader };
+    openReader: openReader, closeReader: closeReader,
+    setRegion: setRegion, stepRegion: stepRegion,
+    setPulleyOpen: setPulleyOpen };
   applySettingsToUi();
   tickClock(); setInterval(tickClock, 30000);
   drawSky(); setInterval(drawSky, 300000);

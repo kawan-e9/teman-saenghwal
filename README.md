@@ -186,3 +186,35 @@ CSS kritis sebaris di index.html, semua ikon SVG berukuran tetap
 width/height, penanda versi terlihat di kaki halaman, muat ulang sekali
 otomatis saat service worker baru mengambil alih, dan tombol refresh
 memberi umpan balik visual (berputar, nonaktif, badge "Memuat ulang…").
+
+## v2.0 — rombak UI ala Sailfish OS
+
+Wahyu bosan UI ala iOS, jadi tampilan dirombak total mengikuti bahasa
+desain Sailfish OS (Silica), fungsi v1.5 utuh:
+
+- **Ambience:** gradasi dalam menyatu dari atas ke bawah (teal gelap ke
+  hampir hitam), satu warna aksen teal `#35d0ba` mewarnai seluruh UI —
+  eyebrow, cuaca, halaman/kategori aktif, tautan aksi, fokus. Pijar
+  ambience di kanvas mengikuti perjalanan matahari/bulan dan rona gradasi
+  berubah menurut jam (siang teal, senja ungu-tembaga, malam sangat dalam).
+- **Teks putih tipis elegan:** judul besar weight 200, label huruf kecil
+  berjarak lebar, teks sekunder putih transparan.
+- **Daftar tanpa kartu:** berita adalah baris transparan dipisah garis
+  rambut, tag menjadi teks kecil huruf kapital berwarna, aksi menjadi teks
+  aksen. Tidak ada lagi kartu putih membulat dan tombol pil besar.
+- **Pulley menu:** tarik pegangan "Tarik untuk menu" di paling atas ke
+  bawah — menu turun mengikuti jari, sorotan aksen berpindah mengikuti
+  jarak tarikan, lepas untuk menjalankan (Muat ulang, Ikuti lokasiku,
+  Wilayah manual, Notifikasi peringatan, Pengaturan wilayah). Ketuk
+  pegangan untuk membuka/menutup, jalan untuk mouse dan sarung tangan.
+- **Geser antar halaman:** geser horizontal pada daftar berita berpindah
+  halaman wilayah (Semua, wilayah 1, wilayah 2, wilayah 3) dengan titik
+  indikator halaman kecil; kategori adalah baris teks yang digeser
+  menyamping. Panah keyboard kiri/kanan juga berpindah halaman.
+- **Lembar baca** menjadi halaman penuh ambience dengan tombol kembali
+  garis tipis, bukan lembar bawah putih.
+- Target sentuh tetap besar (baris dan item pulley >= 50px) untuk sarung
+  tangan, tanpa emotikon, ikon garis tipis.
+
+Versi 2.0, cache service worker `teman-saenghwal-v10`, aset `?v=2.0`,
+APK versionCode 3.
