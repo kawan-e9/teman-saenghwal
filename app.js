@@ -1,8 +1,11 @@
 'use strict';
-/* Teman Saenghwal v2.1 — 생활, kehidupan sehari-hari.
-   UI ala Sailfish OS: ambience gradasi dalam satu aksen, daftar baris
-   transparan garis rambut, pulley menu tarik dari atas, geser horizontal
-   antar halaman wilayah. Fungsi v1.5 utuh.
+/* Teman Saenghwal v3.0 — 생활, kehidupan sehari-hari.
+   Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
+   squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
+   horizontal ala web Apple (apple-shelf, snap rapi), background ambience
+   Sailfish OS gelap yang mengikuti jam dan cuaca. Pulley dan geser
+   halaman Sailfish dibuang; tombol/gestur kembali menutup lembar baca
+   dan panel lewat history state, bukan keluar aplikasi.
    Berita sekitar wilayah manual (bawaan Daeso/Eumseong/Geumwang) atau
    mengikuti GPS pengguna: reverse geocoding tanpa kunci menentukan kota dan
    negara, edisi serta bahasa berita mengikuti negara itu (Korea, Jepang,
@@ -20,7 +23,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '2.1';
+  var APP_VERSION = '3.0';
   var CACHE_KEY = 'teman-senghwal-cache-v1';
   var TRANS_KEY = 'teman-senghwal-terjemahan-v1';
   var WEATHER_KEY = 'teman-senghwal-cuaca-v1';
@@ -221,15 +224,15 @@
     { id: 'visa', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
       cat: 'visa', lang: 'ko', edition: EDITION_KR, priority: 4,
       label: 'Visa E-9 & Orang Asing',
-      query: '(고용허가제 OR "E-9 비자" OR "E-7 비자" OR 외국인력 OR 방문취업 OR 외국인 근로자 제조업) when:14d' },
+      query: '(고용허가제 OR "E-9 비자" OR "E-7 비자" OR "외국인 근로자" OR 외국인력 OR 방문취업 OR "외국인 근로자 제조업") when:14d' },
     { id: 'pmi-ko', region: 'nasional', regionLabel: 'Korea · nasional', national: true,
       cat: 'pmi', lang: 'ko', edition: EDITION_KR, priority: 6,
       label: 'PMI di Korea (media Korea)',
-      query: '(인도네시아 근로자 한국 OR 인도네시아 이주노동자 OR 인도네시아 외국인 근로자) when:14d' },
+      query: '("인도네시아 근로자" OR "인도네시아 이주노동자" OR "인도네시아 외국인 근로자") (한국 OR 고용허가제 OR "E-9") when:14d' },
     { id: 'pmi-id', region: 'nasional', regionLabel: 'Indonesia–Korea', national: true,
       cat: 'pmi', lang: 'id', edition: EDITION_ID, priority: 5,
       label: 'PMI di Korea (media Indonesia)',
-      query: '(pekerja migran Indonesia Korea OR PMI Korea Selatan OR pekerja migran Korea Selatan) when:14d' }
+      query: '("pekerja migran Indonesia" OR "buruh migran Indonesia" OR "pekerja Indonesia" OR PMI) ("Korea Selatan" OR Korsel) when:14d' }
   ];
   var FEEDS = buildFeeds();
   var CAT_LABEL = {
@@ -303,10 +306,13 @@
    'weather-lat', 'weather-lon', 'settings-save', 'settings-reset', 'settings-status',
    'r1-label', 'r1-ko', 'r2-label', 'r2-ko', 'r3-label', 'r3-ko',
    'reader', 'reader-backdrop', 'reader-close', 'reader-tags', 'reader-title', 'reader-original',
-   'reader-meta', 'reader-summary', 'reader-inti', 'reader-article', 'reader-article-status',
+   'reader-meta', 'reader-inti', 'reader-article', 'reader-article-status',
+   'reader-article-heading',
    'reader-desc-wrap', 'reader-desc', 'reader-desc-original',
    'reader-desc-status', 'reader-source', 'reader-google', 'app-version',
-   'pulley', 'pulley-menu', 'pulley-handle', 'settings-open-btn', 'page-dots', 'shell', 'place-title']
+   'settings-open-btn', 'settings-panel', 'shell', 'place-title',
+   'shelf-counter', 'shelf-prev', 'shelf-next',
+   'dock-refresh', 'dock-locate', 'dock-alert', 'dock-settings']
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   function esc(s) {
@@ -383,7 +389,12 @@
     if (!entry || !Array.isArray(entry.items) || !entry.items.length) return null;
     var age = Date.now() - new Date(entry.at).getTime();
     if (!isFinite(age) || age > maxAgeMs) return null;
-    return { items: entry.items, at: entry.at, age: age };
+    var items = entry.items.filter(function (it) {
+      return !it.national ||
+        isNationalRelevant(it.cat, (it.titleKo || '') + ' ' + (it.descKo || ''));
+    });
+    if (!items.length) return null;
+    return { items: items, at: entry.at, age: age };
   }
   function delay(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
   /* rss2json anonim mudah kena batas: sekali 429/503, feed berikutnya
@@ -553,10 +564,35 @@
     if (d === title || d.length < 25) return '';
     return d;
   }
+  /* Saringan relevansi kategori nasional. Vonis lapangan: berita PMI
+     melenceng ke Bank Sentral Korea borong emas karena kueri longgar
+     hanya menyebut Korea. Hasil wajib benar-benar soal pekerja migran
+     Indonesia di Korea (atau visa/pekerja asing untuk kategori visa),
+     bukan sekadar menyebut Korea. */
+  function isPmiRelevant(text) {
+    var t = String(text || ''), low = t.toLowerCase();
+    var koreanWorker = t.indexOf('인도네시아') >= 0 &&
+      /(근로자|이주노동자|노동자)/.test(t) &&
+      /(한국|대한민국|국내|고용허가제|E-9)/i.test(t);
+    var indoWorker = /(pekerja migran|buruh migran|pekerja indonesia|tki\b)/.test(low) ||
+      /\bpmi\b/.test(low);
+    var indoIdentity = /(indonesia|wni)/.test(low) || /\bpmi\b/.test(low);
+    var koreaContext = /(korea|korsel|한국|e-9|고용허가제)/.test(low);
+    return koreanWorker || (indoWorker && indoIdentity && koreaContext);
+  }
+  function isVisaRelevant(text) {
+    return /(고용허가제|E-9|E-7|외국인\s*근로자|외국인력|방문취업|이주노동자)/i.test(String(text || ''));
+  }
+  function isNationalRelevant(cat, text) {
+    if (cat === 'pmi') return isPmiRelevant(text);
+    if (cat === 'visa') return isVisaRelevant(text);
+    return true;
+  }
   function normalize(raw, feed) {
     if (!raw || !raw.title || !raw.link) return null;
     var parts = splitSource(raw.title, raw.source);
     var desc = cleanDesc(raw.description, parts.title, parts.source);
+    if (feed.national && !isNationalRelevant(feed.cat, parts.title + ' ' + desc)) return null;
     var text = parts.title + ' ' + desc;
     var kw = detectKeywords(text);
     var date = raw.pubDate ? new Date(raw.pubDate) : null;
@@ -569,14 +605,14 @@
          cache versi sebelumnya tetap terbaca), apa pun bahasanya. */
       titleKo: parts.title, source: parts.source, link: safeUrl(raw.link),
       date: (date && !isNaN(date)) ? date.toISOString() : null,
-      descKo: desc.slice(0, 600),
+      descKo: desc.slice(0, 1200),
       region: feed.national ? 'nasional' : detectRegion(text, feed.region),
       regionLabel: feed.national ? feed.regionLabel : null,
       national: !!feed.national,
       cat: feed.cat || kw.cat, keywords: kw.words, lang: lang,
       isAlert: kw.cat === 'darurat',
       titleId: alreadyId ? parts.title : null,
-      descId: alreadyId && desc ? desc.slice(0, 600) : null,
+      descId: alreadyId && desc ? desc.slice(0, 1200) : null,
       descState: alreadyId && desc ? 'ok' : 'belum',
       articleId: null, articleState: 'belum',
       transState: alreadyId ? 'ok' : 'menunggu',
@@ -690,7 +726,7 @@
         });
       } },
     { id: 'mymemory', label: 'MyMemory', run: function (text, lang) {
-        var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 160)) +
+        var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text.slice(0, 500)) +
           '&langpair=' + encodeURIComponent(lang + '|id');
         return timeoutFetch(url, 7000).then(function (r) { return r.json(); }).then(function (j) {
           /* MyMemory menjawab HTTP 200 juga saat kuota habis; status ada di body. */
@@ -733,9 +769,51 @@
       } }
   ];
   var providerFails = {};
+  /* Teks panjang dipecah per kalimat (maks ~420 karakter per potongan,
+     batas aman penyedia tanpa kunci) dan SEMUA potongan diterjemahkan.
+     Sebelumnya paragraf dipotong 500 karakter dan MyMemory 160 karakter,
+     sehingga terjemahan isi terasa terlalu singkat dan kepotong. */
+  function splitTextChunks(text, maxLen) {
+    var limit = maxLen || 420;
+    var sentences = String(text || '').match(/[^.!?。！？\n]+[.!?。！？]?/g) || [String(text || '')];
+    var chunks = [], cur = '';
+    sentences.forEach(function (raw) {
+      var sent = raw.trim();
+      if (!sent) return;
+      while (sent.length > limit) {
+        if (cur) { chunks.push(cur); cur = ''; }
+        var cut = sent.lastIndexOf(' ', limit);
+        if (cut < limit * 0.5) cut = limit;
+        chunks.push(sent.slice(0, cut).trim());
+        sent = sent.slice(cut).trim();
+      }
+      if (cur && (cur.length + 1 + sent.length) > limit) { chunks.push(cur); cur = sent; }
+      else cur = cur ? cur + ' ' + sent : sent;
+    });
+    if (cur) chunks.push(cur);
+    return chunks.filter(Boolean);
+  }
   function translateText(text, cache, lang, opts) {
     lang = lang || activeProfile().lang;
     if (lang === 'id') return Promise.resolve({ text: text, provider: 'asli' });
+    if (String(text).length > 420) {
+      var chunks = splitTextChunks(text, 420);
+      var results = new Array(chunks.length), nextChunk = 0, chunkProvider = '';
+      function chunkWorker() {
+        if (nextChunk >= chunks.length) return Promise.resolve();
+        var ci = nextChunk++;
+        return translateText(chunks[ci], cache, lang, opts).then(function (out) {
+          results[ci] = out.text;
+          if (!chunkProvider) chunkProvider = out.provider;
+          return chunkWorker();
+        });
+      }
+      var chunkWorkers = [];
+      for (var cw = 0; cw < Math.min(3, chunks.length); cw++) chunkWorkers.push(chunkWorker());
+      return Promise.all(chunkWorkers).then(function () {
+        return { text: results.join(' '), provider: chunkProvider || 'cache' };
+      });
+    }
     /* opts.noStore: teks tempelan peringatan darurat tidak dibaca/ditulis
        ke cache terjemahan localStorage. */
     var noStore = !!(opts && opts.noStore);
@@ -775,7 +853,7 @@
   }
   function translateItems(items) {
     var cache = loadTransCache();
-    var queue = items.filter(function (it) { return !it.titleId; }).slice(0, 60);
+    var queue = items.filter(function (it) { return !it.titleId; }).slice(0, 100);
     queue.forEach(function (it) { it.transState = 'menunggu'; it.transNote = 'Menerjemahkan judul…'; });
     var idx = 0, okCount = 0;
     function worker() {
@@ -800,9 +878,12 @@
     return Promise.all(workers).then(function () { saveCache(); return okCount; });
   }
   function keywordSummary(it) {
-    var bits = [CAT_LABEL[it.cat], itemRegionLabel(it)];
-    if (it.keywords.length) bits.push('kata kunci: ' + it.keywords.join(', '));
-    return bits.join(' · ') + '. Judul asli tampil di bawahnya; ketuk baris untuk intinya.';
+    /* Tag kartu sudah menyebut wilayah dan kategori; ringkasan cukup
+       kata kuncinya agar tidak mengulang hal yang sama. */
+    if (it.keywords && it.keywords.length) {
+      return 'Kata kunci: ' + it.keywords.join(', ') + '.';
+    }
+    return CAT_LABEL[it.cat] + ' · ' + itemRegionLabel(it) + '.';
   }
 
   /* ---------- Cuaca Open-Meteo + langit ---------- */
@@ -938,7 +1019,7 @@
     });
   }
   function cardTitle(it) {
-    return it.titleId || keywordSummary(it).split('. ')[0];
+    return it.titleId || (CAT_LABEL[it.cat] + ' · ' + itemRegionLabel(it));
   }
   function cardHtml(it, idx) {
     var lang = it.lang || activeProfile().lang;
@@ -955,7 +1036,7 @@
       '<div class="meta"><span>' + esc(it.source) + '</span><span>' + esc(fmtTime(it.date)) + '</span>' +
       '<span class="card-trans">' + esc(it.transNote || 'Menerjemahkan judul…') + '</span></div>' +
       '<div class="actions"><button type="button" class="read-btn" data-read="' + idx + '">Baca di sini</button>' +
-      '<a class="secondary" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">Berita asli</a>' +
+      '<a class="secondary" href="' + esc(safeUrl(it.link)) + '" target="_blank" rel="noopener noreferrer">Berita asli</a>' +
       '<a class="secondary small" href="' + esc(googleTrans) + '" target="_blank" rel="noopener noreferrer">Google Translate</a></div>' +
       '</article>';
   }
@@ -989,11 +1070,11 @@
     var paras = [], seen = {};
     doc.querySelectorAll('article p, main p, p').forEach(function (p) {
       var t = (p.textContent || '').replace(/\s+/g, ' ').trim();
-      if (t.length < 35 || seen[t]) return;
-      if (/cookie|subscribe|sign in|log in|구독|로그인|쿠키|購読|ログイン/i.test(t)) return;
+      if (t.length < 25 || seen[t]) return;
+      if (/cookie|subscribe|sign in|log in|advertisement|copyright|구독|로그인|쿠키|무단전재|재배포|購読|ログイン/i.test(t)) return;
       seen[t] = true; paras.push(t);
     });
-    var text = paras.slice(0, 6).join('\n\n').slice(0, 2400);
+    var text = paras.slice(0, 10).join('\n\n').slice(0, 7000);
     var canonical = '';
     var link = doc.querySelector('link[rel="canonical"]');
     var og = doc.querySelector('meta[property="og:url"]');
@@ -1044,11 +1125,11 @@
         .replace(/^#{1,6}\s+/gm, '')
         .replace(/^(Title|URL Source|Published Time|Markdown Content):.*$/gim, '')
         .replace(/\s+/g, ' ').trim();
-      if (t.length < 30 || seen[t]) return;
-      if (/cookie|subscribe|sign in|log in|구독|로그인|쿠키|購読|ログイン/i.test(t)) return;
+      if (t.length < 25 || seen[t]) return;
+      if (/cookie|subscribe|sign in|log in|advertisement|copyright|구독|로그인|쿠키|무단전재|재배포|購読|ログイン/i.test(t)) return;
       seen[t] = true; paras.push(t);
     });
-    return paras.slice(0, 6).join('\n\n').slice(0, 2400);
+    return paras.slice(0, 10).join('\n\n').slice(0, 7000);
   }
   function fetchArticleText(url) {
     return timeoutFetch('https://r.jina.ai/' + url, 12000)
@@ -1081,19 +1162,26 @@
       });
   }
   function translateLong(text, lang) {
-    /* Pecah per paragraf agar batas penyedia tidak terlampaui. */
+    /* Semua paragraf diterjemahkan utuh (translateText memecah per
+       kalimat bila panjang), tiga pekerja paralel, urutan terjaga.
+       Tidak ada lagi potongan 500 karakter yang membuat isi kepotong. */
     var cache = loadTransCache();
-    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 6);
-    return parts.reduce(function (chain, part) {
-      return chain.then(function (acc) {
-        return translateText(part.slice(0, 500), cache, lang).then(function (out) {
-          acc.push(out.text); return acc;
-        });
+    var parts = text.split(/\n\n+/).filter(Boolean).slice(0, 10);
+    var results = new Array(parts.length), nextPart = 0;
+    function partWorker() {
+      if (nextPart >= parts.length) return Promise.resolve();
+      var pi = nextPart++;
+      return translateText(parts[pi], cache, lang).then(function (out) {
+        results[pi] = out.text;
+        return partWorker();
       });
-    }, Promise.resolve([])).then(function (acc) { return acc.join('\n\n'); });
+    }
+    var partWorkers = [];
+    for (var pw = 0; pw < Math.min(3, parts.length); pw++) partWorkers.push(partWorker());
+    return Promise.all(partWorkers).then(function () { return results.join('\n\n'); });
   }
   function loadArticleInti(it) {
-    if (it.articleState === 'ok' || it.articleState === 'memuat') return;
+    if (it.articleState === 'ok' || it.articleState === 'memuat') return; /* 'gagal' dicoba lagi */
     it.articleState = 'memuat';
     if (readerItem === it) fillReader(it);
     fetchArticleText(it.link).then(function (text) {
@@ -1107,6 +1195,34 @@
       if (readerItem === it) fillReader(it);
     });
   }
+  /* Tumpukan overlay + history state: tombol/gestur kembali Android dan
+     browser menutup lembar baca atau panel pengaturan yang sedang
+     terbuka, bukan keluar aplikasi (vonis lapangan v2.x). */
+  var overlayStack = [], ignoreNextPop = false;
+  function pushOverlay(name) {
+    if (overlayStack[overlayStack.length - 1] === name) return;
+    overlayStack.push(name);
+    try { history.pushState({ tsOverlay: name }, '', location.href); } catch (e) {}
+  }
+  function requestCloseOverlay(name, doClose) {
+    var top = overlayStack[overlayStack.length - 1];
+    if (top === name) {
+      /* Mundur satu entri history; popstate yang benar-benar menutup. */
+      ignoreNextPop = false;
+      try { history.back(); return; } catch (e) {}
+    }
+    overlayStack = overlayStack.filter(function (x) { return x !== name; });
+    doClose();
+  }
+  window.addEventListener('popstate', function () {
+    if (ignoreNextPop) { ignoreNextPop = false; return; }
+    var top = overlayStack.pop();
+    if (top === 'reader') hideReader();
+    else if (top === 'settings') {
+      var panel = els['settings-panel'];
+      if (panel) panel.open = false;
+    }
+  });
   function openReader(idx) {
     var it = state.items[idx];
     if (!it) return;
@@ -1115,12 +1231,15 @@
     els.reader.hidden = false;
     els['reader-backdrop'].hidden = false;
     document.body.classList.add('reader-open');
-    els['reader-close'].focus();
+    els.reader.scrollTop = 0;
+    pushOverlay('reader');
+    try { els['reader-close'].focus({ preventScroll: true }); } catch (e) { els['reader-close'].focus(); }
     /* Deskripsi RSS diterjemahkan saat lembar dibuka, bila ada dan beda judul. */
     if (it.descKo && !it.descId && it.descState !== 'memuat') {
       it.descState = 'memuat';
       fillReader(it);
-      translateText(it.descKo.slice(0, 600), loadTransCache(), it.lang || activeProfile().lang)
+      translateLong(it.descKo.slice(0, 1200), it.lang || activeProfile().lang)
+        .then(function (text) { return { text: text }; })
         .then(function (out) {
           it.descId = out.text; it.descState = 'ok'; saveCacheSoon();
           if (readerItem === it) fillReader(it);
@@ -1137,13 +1256,15 @@
       '<span class="tag region">' + esc(itemRegionLabel(it)) + (isToday(it.date) ? ' · hari ini' : '') + '</span>' +
       '<span class="tag' + (it.cat === 'darurat' ? ' alert' : it.cat === 'keselamatan' ? ' danger' : it.cat === 'visa' ? ' visa' : it.cat === 'pmi' ? ' pmi' : '') + '">' + esc(CAT_LABEL[it.cat]) + '</span>';
     els['reader-title'].textContent = cardTitle(it);
-    els['reader-original'].textContent = it.titleKo;
+    /* Judul asli hanya bila beda dari judul Indonesia, sekali saja. */
+    var showOriginal = it.titleKo && it.titleKo !== cardTitle(it);
+    els['reader-original'].hidden = !showOriginal;
+    els['reader-original'].textContent = showOriginal ? it.titleKo : '';
     els['reader-original'].setAttribute('lang', lang);
-    els['reader-meta'].textContent = it.source + ' · ' + fmtTime(it.date) + ' · ' +
-      (it.transNote || 'Menerjemahkan judul…');
-    els['reader-summary'].textContent = keywordSummary(it);
+    /* Meta hanya status terjemahan; sumber dan waktu ada di Intinya,
+       tidak diulang dua kali. */
+    els['reader-meta'].textContent = it.transNote || 'Menerjemahkan judul…';
     var inti = [
-      'Apa: ' + (it.titleId || cardTitle(it)),
       'Di mana: ' + itemRegionLabel(it) +
         (!it.national && isLocationMode() ? ', ' + settings.location.countryName : ''),
       'Kapan: ' + fmtTime(it.date),
@@ -1154,6 +1275,11 @@
       return '<li>' + esc(line) + '</li>';
     }).join('');
     els['reader-article'].textContent = it.articleId || '';
+    els['reader-article'].hidden = !it.articleId;
+    if (els['reader-article-heading']) {
+      els['reader-article-heading'].hidden =
+        !(it.articleState === 'ok' || it.articleState === 'memuat');
+    }
     els['reader-article-status'].textContent =
       it.articleState === 'ok'
         ? 'Paragraf awal artikel, terjemahan mesin. Isi lengkap ada di berita asli.'
@@ -1163,7 +1289,9 @@
             ? 'Isi lengkap belum bisa diambil otomatis. Intinya di atas dan ' +
               'ringkasan di bawah adalah yang tersedia; buka berita asli untuk lengkapnya.'
             : '';
-    var hasDesc = !!it.descKo;
+    /* Ringkasan RSS hanya bila isi artikel belum/gagal terambil, agar
+       tidak mengulang isi terperinci yang sudah tampil. */
+    var hasDesc = !!it.descKo && it.articleState !== 'ok' && it.articleState !== 'memuat';
     els['reader-desc-wrap'].hidden = !hasDesc;
     if (hasDesc) {
       els['reader-desc'].textContent = it.descId || '';
@@ -1175,18 +1303,38 @@
           ? 'Ringkasan belum bisa diterjemahkan mesin; teks asli tampil di bawah.'
           : 'Menerjemahkan ringkasan…';
     }
-    els['reader-source'].href = it.link;
+    els['reader-source'].href = safeUrl(it.link);
     els['reader-google'].href = 'https://translate.google.com/?sl=' + encodeURIComponent(lang) +
       '&tl=id&op=translate&text=' + encodeURIComponent(it.titleKo);
   }
   function updateReader(it) {
     if (readerItem === it && !els.reader.hidden) fillReader(it);
   }
-  function closeReader() {
+  function hideReader() {
     readerItem = null;
     els.reader.hidden = true;
     els['reader-backdrop'].hidden = true;
     document.body.classList.remove('reader-open');
+  }
+  function closeReader() {
+    if (els.reader.hidden) return;
+    requestCloseOverlay('reader', hideReader);
+  }
+  function openSettingsPanel() {
+    var panel = els['settings-panel'];
+    if (!panel) return;
+    if (!panel.open) {
+      panel.open = true;
+      pushOverlay('settings');
+    }
+    setTimeout(function () {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
+  function closeSettingsPanel() {
+    var panel = els['settings-panel'];
+    if (!panel || !panel.open) return;
+    requestCloseOverlay('settings', function () { panel.open = false; });
   }
 
   /* ---------- Peringatan darurat ----------
@@ -1438,31 +1586,25 @@
     var btn = els['notify-btn'];
     var label = btn.querySelector('span') || btn;
     if (!('Notification' in window)) {
-      label.textContent = 'Notifikasi peringatan tidak didukung browser ini';
+      label.textContent = 'Notifikasi tidak didukung';
       btn.disabled = true;
     } else if (Notification.permission === 'granted') {
-      label.textContent = 'Notifikasi peringatan aktif (saat aplikasi terbuka)';
+      label.textContent = 'Notifikasi aktif';
     } else if (Notification.permission === 'denied') {
-      label.textContent = 'Notifikasi ditolak — ubah di pengaturan browser';
+      label.textContent = 'Notifikasi ditolak';
     } else {
-      label.textContent = 'Aktifkan notifikasi peringatan';
+      label.textContent = 'Aktifkan notifikasi';
     }
   }
 
   var REGION_PAGES = ['semua', 'wilayah1', 'wilayah2', 'wilayah3'];
-  function syncPageIndicator() {
-    var idx = REGION_PAGES.indexOf(state.region);
-    if (els['page-dots']) {
-      els['page-dots'].querySelectorAll('.page-dot').forEach(function (dot, i) {
-        dot.classList.toggle('active', i === idx);
-      });
-    }
+  function syncRegionTabs() {
     document.querySelectorAll('[data-region]').forEach(function (x) {
       x.classList.toggle('active', x.getAttribute('data-region') === state.region);
     });
   }
   function render() {
-    syncPageIndicator();
+    syncRegionTabs();
     renderAlerts();
     var items = filtered();
     var regionName = state.region === 'semua' ? 'Semua wilayah' : regionLabel(state.region) + ' hari ini';
@@ -1490,8 +1632,9 @@
           : ' · baru diambil')
       : 'Belum ada berita yang tampil · percobaan terakhir ' + when;
     renderSourceLog();
+    updateShelfCounter();
     els['net-badge'].textContent = navigator.onLine ? (state.fromCache ? 'Cache lokal' : 'Online') : 'Offline — cache lokal';
-    els['net-badge'].className = 'badge' + (navigator.onLine ? '' : ' offline');
+    els['net-badge'].className = 'badge meta-pill' + (navigator.onLine ? '' : ' offline');
   }
 
   function renderSourceLog() {
@@ -1554,7 +1697,11 @@
           if (!it.descKo) { it.descId = null; it.descState = 'belum'; }
           else if (!it.descState) it.descState = it.descId ? 'ok' : 'belum';
         });
-        state.items = c.items; state.updatedAt = c.updatedAt; state.fromCache = true;
+        state.items = c.items.filter(function (it) {
+          return !it.national ||
+            isNationalRelevant(it.cat, (it.titleKo || '') + ' ' + (it.descKo || ''));
+        });
+        state.updatedAt = c.updatedAt; state.fromCache = true;
         return true;
       }
     } catch (e) {}
@@ -1576,6 +1723,10 @@
     els.refresh.classList.add('spinning');
     els.refresh.disabled = true;
     els.refresh.setAttribute('aria-busy', 'true');
+    if (els['dock-refresh']) {
+      els['dock-refresh'].classList.add('spinning');
+      els['dock-refresh'].disabled = true;
+    }
     els['net-badge'].textContent = 'Memuat ulang…';
     els.status.textContent = 'Mengambil berita terbaru dari sumber ' +
       activeProfile().langLabel.replace(/^Bahasa /, '') + '…';
@@ -1608,6 +1759,10 @@
       els.refresh.classList.remove('spinning');
       els.refresh.disabled = false;
       els.refresh.removeAttribute('aria-busy');
+      if (els['dock-refresh']) {
+        els['dock-refresh'].classList.remove('spinning');
+        els['dock-refresh'].disabled = false;
+      }
       render();
     });
   }
@@ -1771,12 +1926,13 @@
       : 'Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.';
     els['locate-btn'].classList.toggle('active', isLocationMode());
     els['manual-btn'].classList.toggle('active', !isLocationMode());
+    if (els['dock-locate']) els['dock-locate'].classList.toggle('active', isLocationMode());
     els['location-status'].textContent = isLocationMode()
       ? 'Mengikuti lokasimu: ' + settings.location.label + ' · ' + settings.location.parentLabel +
         ' · ' + settings.location.countryName + ' (' + settings.location.localName + '). ' +
         'Ketuk lagi untuk memperbarui posisi.'
       : 'Mode manual: ' + settings.regions.map(function (r) { return r.label; }).join(', ') +
-        '. Tarik menu dari atas lalu ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.';
+        '. Ketuk “Ikuti lokasiku” bila sedang di Ansan, Seoul, Jepang, atau kota lain.';
     updateNotifyBtn();
     document.querySelectorAll('[data-region]').forEach(function (b) {
       var id = b.getAttribute('data-region');
@@ -1884,21 +2040,17 @@
     refresh(true);
   }
 
-  /* ---------- Navigasi halaman ala Sailfish ----------
-     Halaman wilayah: Semua -> wilayah1 -> wilayah2 -> wilayah3.
-     Ketuk nama halaman, geser horizontal pada daftar, atau tombol panah
-     keyboard. Titik kecil di bawah nama halaman menunjukkan posisi.
-     Kategori adalah baris teks yang digeser menyamping. */
+  /* ---------- Navigasi bodi Kawan E9 + carousel Apple ----------
+     Wilayah dan kategori dipilih lewat tab-pill/chip pil (ketuk), bukan
+     geser halaman. Kartu berita adalah carousel horizontal apple-shelf:
+     geser menyamping dengan snap rapi, tombol sebelum/berikutnya dan
+     penghitung kartu seperti showcase Kawan E9. */
   function setRegion(id) {
     if (REGION_PAGES.indexOf(id) < 0) return;
     state.region = id;
     render();
-  }
-  function stepRegion(dir) {
-    var idx = REGION_PAGES.indexOf(state.region) + dir;
-    if (idx < 0 || idx >= REGION_PAGES.length) return false;
-    setRegion(REGION_PAGES[idx]);
-    return true;
+    els.list.scrollLeft = 0;
+    updateShelfCounter();
   }
   document.querySelectorAll('[data-region]').forEach(function (b) {
     b.addEventListener('click', function () { setRegion(b.getAttribute('data-region')); });
@@ -1908,124 +2060,100 @@
       state.cat = b.getAttribute('data-cat');
       document.querySelectorAll('[data-cat]').forEach(function (x) { x.classList.toggle('active', x === b); });
       render();
+      els.list.scrollLeft = 0;
+      updateShelfCounter();
     });
   });
-  document.addEventListener('keydown', function (e) {
-    if (!els.reader.hidden) return;
-    var tag = (e.target && e.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (e.key === 'ArrowRight') stepRegion(1);
-    else if (e.key === 'ArrowLeft') stepRegion(-1);
+  function shelfCards() {
+    return Array.prototype.slice.call(els.list.querySelectorAll('.card'));
+  }
+  function shelfIndex() {
+    var cards = shelfCards();
+    if (!cards.length) return 0;
+    var center = els.list.scrollLeft + els.list.clientWidth / 2;
+    var best = 0, bestDist = Infinity;
+    cards.forEach(function (card, i) {
+      var cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      var dist = Math.abs(cardCenter - center);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    });
+    return best;
+  }
+  function updateShelfCounter() {
+    var cards = shelfCards();
+    if (els['shelf-counter']) {
+      els['shelf-counter'].textContent = cards.length
+        ? (shelfIndex() + 1) + ' / ' + cards.length : '';
+    }
+    if (els['shelf-prev']) els['shelf-prev'].disabled = !cards.length || shelfIndex() <= 0;
+    if (els['shelf-next']) {
+      els['shelf-next'].disabled = !cards.length || shelfIndex() >= cards.length - 1;
+    }
+  }
+  function scrollShelf(dir) {
+    var cards = shelfCards();
+    if (!cards.length) return;
+    var idx = Math.min(cards.length - 1, Math.max(0, shelfIndex() + dir));
+    var card = cards[idx];
+    els.list.scrollTo({
+      left: card.offsetLeft - (els.list.clientWidth - card.offsetWidth) / 2,
+      behavior: 'smooth'
+    });
+    setTimeout(updateShelfCounter, 380);
+  }
+  var shelfScrollTimer = null;
+  els.list.addEventListener('scroll', function () {
+    if (shelfScrollTimer) return;
+    shelfScrollTimer = setTimeout(function () {
+      shelfScrollTimer = null;
+      updateShelfCounter();
+    }, 90);
+  }, { passive: true });
+  if (els['shelf-prev']) els['shelf-prev'].addEventListener('click', function () { scrollShelf(-1); });
+  if (els['shelf-next']) els['shelf-next'].addEventListener('click', function () { scrollShelf(1); });
+  /* Klik sesudah menggeser carousel ditahan agar kartu tidak terbuka
+     tanpa sengaja; geseran itu sendiri adalah scroll native shelf. */
+  var shelfDrag = null, shelfSuppressClick = false;
+  els.list.addEventListener('pointerdown', function (e) {
+    shelfDrag = { x: e.clientX, y: e.clientY };
+  }, { passive: true });
+  els.list.addEventListener('pointerup', function (e) {
+    if (!shelfDrag) return;
+    var dx = Math.abs(e.clientX - shelfDrag.x), dy = Math.abs(e.clientY - shelfDrag.y);
+    shelfDrag = null;
+    if (dx > 12 && dx > dy) {
+      shelfSuppressClick = true;
+      setTimeout(function () { shelfSuppressClick = false; }, 300);
+    }
+  }, { passive: true });
+  els['settings-open-btn'].addEventListener('click', openSettingsPanel);
+  if (els['dock-settings']) els['dock-settings'].addEventListener('click', openSettingsPanel);
+  if (els['dock-refresh']) els['dock-refresh'].addEventListener('click', function () { refresh(true); });
+  if (els['dock-locate']) els['dock-locate'].addEventListener('click', useMyLocation);
+  if (els['dock-alert']) els['dock-alert'].addEventListener('click', function () {
+    var box = document.querySelector('.paste-alert');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(function () { els['paste-alert-input'].focus({ preventScroll: true }); }, 420);
   });
-  /* Geser horizontal pada daftar berita berpindah halaman wilayah.
-     Daftar mengikuti jari sedikit sebagai umpan balik; klik kartu sesudah
-     geseran ditahan agar tidak membuka lembar baca tanpa sengaja. */
-  var swipe = null, swipeSuppressClick = false;
-  els.list.addEventListener('touchstart', function (e) {
-    if (e.touches.length !== 1) { swipe = null; return; }
-    var t = e.touches[0];
-    swipe = { x: t.clientX, y: t.clientY, dx: 0, horizontal: false };
-  }, { passive: true });
-  els.list.addEventListener('touchmove', function (e) {
-    if (!swipe || e.touches.length !== 1) return;
-    var t = e.touches[0];
-    var dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
-    if (!swipe.horizontal && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-      swipe.horizontal = true;
-    }
-    if (swipe.horizontal) {
-      swipe.dx = dx;
-      els.list.style.transform = 'translateX(' + Math.round(dx * 0.35) + 'px)';
-      els.list.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 420));
-    }
-  }, { passive: true });
-  function endSwipe() {
-    if (!swipe) return;
-    var dx = swipe.dx, wasHorizontal = swipe.horizontal;
-    swipe = null;
-    els.list.style.transition = 'transform .22s ease, opacity .22s ease';
-    els.list.style.transform = '';
-    els.list.style.opacity = '';
-    setTimeout(function () { els.list.style.transition = ''; }, 240);
-    if (wasHorizontal && Math.abs(dx) > 64) {
-      swipeSuppressClick = true;
-      setTimeout(function () { swipeSuppressClick = false; }, 350);
-      stepRegion(dx < 0 ? 1 : -1);
-    }
-  }
-  els.list.addEventListener('touchend', endSwipe, { passive: true });
-  els.list.addEventListener('touchcancel', endSwipe, { passive: true });
-
-  /* ---------- Pulley menu ala Sailfish OS ----------
-     Tarik pegangan di paling atas ke bawah: menu turun mengikuti jari,
-     item yang tersorot aksen berubah mengikuti jarak tarikan, lepas untuk
-     menjalankan item tersorot. Ketuk pegangan untuk membuka/menutup
-     (jalan untuk mouse dan sarung tangan), lalu ketuk itemnya. */
-  var pulleyItems = Array.prototype.slice.call(
-    els['pulley-menu'].querySelectorAll('.pulley-item'));
-  var PULLEY_ITEM_H = 58;
-  function setPulleyOpen(open) {
-    els.pulley.classList.toggle('open', open);
-    els['pulley-handle'].setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (!open) highlightPulley(-1);
-  }
-  function highlightPulley(idx) {
-    pulleyItems.forEach(function (item, i) {
-      item.classList.toggle('highlight', i === idx);
+  /* Panel pengaturan yang dibuka/ditutup manual lewat summary ikut
+     tumpukan history, agar tombol kembali menutupnya, bukan keluar. */
+  if (els['settings-panel']) {
+    els['settings-panel'].addEventListener('toggle', function () {
+      var panel = els['settings-panel'];
+      if (panel.open) pushOverlay('settings');
+      else if (overlayStack[overlayStack.length - 1] === 'settings') {
+        /* Ditutup manual: mundur satu entri agar history tetap sinkron. */
+        overlayStack.pop();
+        ignoreNextPop = true;
+        try { history.back(); } catch (e) { ignoreNextPop = false; }
+      }
     });
   }
-  var pulleyDrag = null;
-  els['pulley-handle'].addEventListener('pointerdown', function (e) {
-    pulleyDrag = { y: e.clientY, dy: 0, wasOpen: els.pulley.classList.contains('open') };
-    try { els['pulley-handle'].setPointerCapture(e.pointerId); } catch (err) {}
-  });
-  els['pulley-handle'].addEventListener('pointermove', function (e) {
-    if (!pulleyDrag) return;
-    pulleyDrag.dy = e.clientY - pulleyDrag.y;
-    if (pulleyDrag.dy < -24 && pulleyDrag.wasOpen) {
-      setPulleyOpen(false);
-      pulleyDrag.wasOpen = false;
-      pulleyDrag.dy = 0;
-    } else if (pulleyDrag.dy > 8 && !pulleyDrag.wasOpen) {
-      var h = Math.min(pulleyItems.length * PULLEY_ITEM_H, pulleyDrag.dy);
-      els['pulley-menu'].style.maxHeight = h + 'px';
-      highlightPulley(Math.min(pulleyItems.length - 1,
-        Math.floor(pulleyDrag.dy / PULLEY_ITEM_H)));
-    }
-  });
-  function endPulleyDrag() {
-    if (!pulleyDrag) return;
-    var dy = pulleyDrag.dy, wasOpen = pulleyDrag.wasOpen;
-    pulleyDrag = null;
-    els['pulley-menu'].style.maxHeight = '';
-    if (!wasOpen && dy > PULLEY_ITEM_H * 0.6) {
-      var idx = Math.min(pulleyItems.length - 1, Math.floor(dy / PULLEY_ITEM_H));
-      setPulleyOpen(false);
-      if (!pulleyItems[idx].disabled) pulleyItems[idx].click();
-    } else if (Math.abs(dy) <= 8) {
-      setPulleyOpen(!wasOpen);
-    } else {
-      setPulleyOpen(wasOpen);
-    }
-  }
-  els['pulley-handle'].addEventListener('pointerup', endPulleyDrag);
-  els['pulley-handle'].addEventListener('pointercancel', endPulleyDrag);
-  pulleyItems.forEach(function (item) {
-    item.addEventListener('click', function () { setPulleyOpen(false); });
-  });
-  els['settings-open-btn'].addEventListener('click', function () {
-    var panel = document.getElementById('settings-panel');
-    if (!panel) return;
-    panel.open = true;
-    setTimeout(function () {
-      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  });
   els.refresh.addEventListener('click', function () { refresh(true); });
   /* Klik kartu atau tombol Baca membuka lembar baca di dalam aplikasi.
      Tautan Berita asli / Google Translate tetap jalan sebagai tautan. */
   els.list.addEventListener('click', function (e) {
-    if (swipeSuppressClick) return;
+    if (shelfSuppressClick) return;
     if (e.target.closest('a')) return;
     var card = e.target.closest('[data-idx]');
     if (card) openReader(Number(card.getAttribute('data-idx')));
@@ -2053,6 +2181,11 @@
       els['location-status'].textContent =
         'Notifikasi peringatan sudah aktif. Ia hanya berbunyi saat aplikasi terbuka; ' +
         'peringatan seluler pemerintah yang menembus silent adalah Cell Broadcast, di luar aplikasi web.';
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      els['location-status'].textContent =
+        'Notifikasi ditolak browser. Aktifkan izin notifikasi untuk situs ini di pengaturan browser bila ingin peringatan berbunyi saat aplikasi terbuka.';
       return;
     }
     Notification.requestPermission().then(function () {
@@ -2085,8 +2218,9 @@
     translateAlertPaste: translateAlertPaste, extractAlertInti: extractAlertInti,
     detectAlertLang: detectAlertLang,
     openReader: openReader, closeReader: closeReader,
-    setRegion: setRegion, stepRegion: stepRegion,
-    setPulleyOpen: setPulleyOpen };
+    openSettingsPanel: openSettingsPanel, closeSettingsPanel: closeSettingsPanel,
+    setRegion: setRegion, scrollShelf: scrollShelf,
+    isPmiRelevant: isPmiRelevant, splitTextChunks: splitTextChunks };
   applySettingsToUi();
   tickClock(); setInterval(tickClock, 30000);
   drawSky(); setInterval(drawSky, 300000);

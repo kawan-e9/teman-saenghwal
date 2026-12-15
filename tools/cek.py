@@ -73,7 +73,7 @@ if "teman-senghwal-pengaturan-v1" not in app:
 if "geocoding-api.open-meteo.com" not in app:
     problems.append("geocoding Open-Meteo tidak ada di app.js")
 for element_id in ["reader", "reader-backdrop", "reader-close", "reader-title",
-                   "reader-original", "reader-meta", "reader-summary",
+                   "reader-original", "reader-meta",
                    "reader-inti", "reader-article", "reader-article-status",
                    "reader-desc-wrap", "reader-source", "reader-google"]:
     if f'id="{element_id}"' not in html:
@@ -99,12 +99,12 @@ for label in ["Visa E-9 &amp; Orang Asing", "PMI di Korea"]:
         problems.append(f"label kategori nasional tidak ada di index.html: {label}")
 for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로자", "외국인력",
                "방문취업", "인도네시아 근로자", "인도네시아 이주노동자",
-               "pekerja migran Indonesia", "PMI Korea Selatan",
+               "pekerja migran Indonesia", "buruh migran Indonesia", "Korea Selatan",
                "NATIONAL_FEEDS", "when:14d", "EDITION_ID"]:
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '2.1'",
+               "lingva.ml", "libretranslate.de", "openReader", "APP_VERSION = '3.0'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -114,12 +114,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "translateAlertPaste", "extractAlertInti", "detectAlertLang", "noStore"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v2.1" not in html:
-    problems.append("versi v2.1 tidak tampil di index.html")
+if "v3.0" not in html:
+    problems.append("versi v3.0 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v11" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v11")
+if "teman-saenghwal-v12" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v12")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -141,7 +141,7 @@ classes |= {"card", "is-alert", "tag", "region", "alert", "danger", "card-top",
             "card-title", "card-summary", "card-trans", "original", "summary",
             "meta", "actions", "read-btn", "secondary", "small", "alert-note",
             "alert-item", "empty", "badge", "offline", "btn", "active", "primary",
-            "visa", "pmi", "pulley", "open", "highlight", "page-dot",
+            "visa", "pmi",
             "place-title", "feed-summary", "feed-detail",
             "spinning"}
 for cls in sorted(classes):
@@ -152,35 +152,47 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=2.1' not in html or 'app.js?v=2.1' not in html:
-    problems.append("aset inti belum berversi ?v=2.1 di index.html")
+if 'style.css?v=3.0' not in html or 'app.js?v=3.0' not in html:
+    problems.append("aset inti belum berversi ?v=3.0 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
     problems.append("app.js tanpa muat ulang sekali saat SW baru mengambil alih")
-# v2.0/v2.1 UI Sailfish: pulley menu, geser halaman, indikator titik, ambience.
-for element_id in ["pulley", "pulley-menu", "pulley-handle",
-                   "settings-open-btn", "page-dots"]:
+# v3.0 gabungan: bodi Kawan E9 (liquid-glass squircle, tab-pill, chip pil,
+# dock bawah), carousel kartu apple-shelf ala Apple, background ambience
+# Sailfish gelap. Pulley dan geser-halaman Sailfish wajib sudah dibuang.
+for element_id in ["shelf-counter", "shelf-prev", "shelf-next",
+                   "dock-refresh", "dock-locate", "dock-alert", "dock-settings",
+                   "settings-open-btn"]:
     if f'id="{element_id}"' not in html:
-        problems.append(f"UI Sailfish hilang: {element_id}")
-for marker in ["Tarik untuk menu", "page-dot"]:
+        problems.append(f"UI gabungan v3.0 hilang: {element_id}")
+for marker in ["Geser kartu berita", "dock", "shelf-head", "mode-segment"]:
     if marker not in html:
-        problems.append(f"penanda UI Sailfish tidak ada di index.html: {marker}")
-for marker in ["setPulleyOpen", "highlightPulley", "stepRegion",
-               "syncPageIndicator", "REGION_PAGES", "swipeSuppressClick"]:
+        problems.append(f"penanda UI gabungan tidak ada di index.html: {marker}")
+for marker in ["scrollShelf", "updateShelfCounter", "shelfSuppressClick",
+               "pushOverlay", "popstate", "history.pushState", "history.back",
+               "openSettingsPanel", "isPmiRelevant", "isNationalRelevant",
+               "splitTextChunks", "translateLong"]:
     if marker not in app:
-        problems.append(f"penanda UI Sailfish hilang di app.js: {marker}")
+        problems.append(f"penanda v3.0 hilang di app.js: {marker}")
 css_text = css
-for marker in ["--accent", ".pulley-item", ".pulley-handle", ".page-dot",
-               ".card{", "border-bottom:1px solid var(--hairline"]:
+for marker in ["--accent", ".dock{", ".shelf-head", "scroll-snap-type:x mandatory",
+               "scroll-snap-align:center", "border-radius:28px",
+               "backdrop-filter:blur(24px)", "ambience-breathe",
+               "overflow-x:clip", ".reader{"]:
     if marker not in css_text:
-        problems.append(f"penanda ambience Sailfish hilang di style.css: {marker}")
-# Kartu putih membulat ala iOS tidak boleh kembali.
-if "rgba(248,250,252" in css_text or "border-radius:20px" in css_text:
-    problems.append("style.css masih memuat kartu putih membulat ala iOS")
+        problems.append(f"penanda gabungan Kawan E9/Apple/Sailfish hilang di style.css: {marker}")
+for forbidden in ["pulley", "Tarik untuk menu", "page-dots", "page-dot"]:
+    if forbidden in html or forbidden in app:
+        problems.append(f"sisa UI Sailfish lama masih ada: {forbidden}")
+if "stepRegion" in app or "setPulleyOpen" in app:
+    problems.append("geser halaman/pulley Sailfish masih ada di app.js")
+if 'id="reader-summary"' in html:
+    problems.append("reader-summary pengulangan masih ada di lembar baca")
+if "slice(0, 160)" in app or "part.slice(0, 500)" in app:
+    problems.append("terjemahan masih dipotong pendek (160/500 karakter)")
 
-
-# v2.1: penjadwal feed, cache per-feed, kamus istilah, isi artikel lengkap,
+# v2.1/v3.0: penjadwal feed, cache per-feed, kamus istilah, isi artikel lengkap,
 # ringkasan RSS bersih, log sumber ringkas, judul mengikuti lokasi.
 for marker in ["fetchAllFeeds", "FEED_CACHE_KEY", "cachedFeedItems",
                "rss2jsonCooldownUntil", "renderSourceLog", "feed-summary",

@@ -3,92 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07303a">
+<meta name="theme-color" content="#04141f">
 <title>Teman Saenghwal — Berita Sekitar Lokasimu</title>
 <meta name="description" content="Berita lokal sekitar tempat tinggal atau lokasimu saat ini, diterjemahkan ke Bahasa Indonesia: peringatan darurat, kebakaran dan keselamatan, cuaca, acara, jalan, dan sipil. Ikuti GPS atau atur wilayah manual.">
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <style>
-/* CSS kritis sebaris ala ambience Sailfish: tampilan tetap masuk akal walau
-   style.css lama/gagal termuat dari cache. Ikon tidak boleh membesar. */
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#0a3542,#061a26 55%,#030b13);color:#fff;font-weight:300}
-.shell{max-width:760px;margin:0 auto;padding:0 22px 48px;position:relative;z-index:1}
+/* CSS kritis sebaris: UI iOS (kartu kaca membulat, tombol pil) di atas
+   ambience Sailfish gelap. Tampilan tetap masuk akal dan tidak meluber
+   ke kanan walau style.css lama/gagal termuat dari cache. */
+*{box-sizing:border-box}
+html,body{overflow-x:clip;max-width:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#0a3542,#061a26 55%,#020a12);color:#fff}
+.shell{max-width:760px;margin:0 auto;padding:16px 16px 48px;position:relative;z-index:1}
 #sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 svg{width:24px;height:24px;flex:0 0 auto}
 .weather-icon{width:52px;height:52px}
-.pulley-menu{max-height:0;overflow:hidden}
-.pulley.open .pulley-menu{max-height:340px}
-.pulley-item,.pulley-handle{display:flex;width:100%;min-height:56px;align-items:center;gap:14px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.14);color:#fff;font:inherit;font-size:17px;font-weight:300;text-align:left;cursor:pointer;padding:8px 2px}
-.pulley-handle{justify-content:center;color:rgba(255,255,255,.75);font-size:13px;letter-spacing:.14em;text-transform:uppercase;min-height:48px}
-.alert-zone{border-left:3px solid #ff7a6b;padding:6px 0 6px 16px;margin:22px 0}
-.paste-alert{border-top:1px solid rgba(255,255,255,.16);padding:20px 0;margin:22px 0}
-.paste-alert textarea{width:100%;box-sizing:border-box}
-.app-version{text-align:left;color:rgba(255,255,255,.55);font-size:12px;letter-spacing:.08em;margin:26px 0 0}
+.hero,.alert-zone,.paste-alert,.card,.settings,.sources{background:rgba(10,32,48,.62);border:1px solid rgba(255,255,255,.14);border-radius:24px;padding:18px;margin:14px 0;overflow-wrap:anywhere}
+.mode-segment,.tabs{display:flex;gap:4px;background:rgba(255,255,255,.10);border-radius:999px;padding:4px;overflow-x:auto}
+.mode-segment button,.tab{flex:1 0 auto;min-height:48px;border:0;border-radius:999px;background:none;color:#fff;font:inherit;cursor:pointer;padding:10px 14px}
+.mode-segment button.active,.tab.active{background:#35d0ba;color:#03252b;font-weight:600}
+.action-row,.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.action-btn,.chip{flex:0 0 auto;min-height:48px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.10);color:#fff;font:inherit;cursor:pointer;padding:10px 16px;display:inline-flex;align-items:center;gap:8px}
+.chip.active{background:#35d0ba;color:#03252b;font-weight:600}
+.paste-alert textarea{width:100%;box-sizing:border-box;border-radius:16px}
+.list{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;padding:10px 2px 16px;max-width:100%}
+.card{flex:0 0 min(86vw,420px);max-width:min(86vw,420px);scroll-snap-align:center}
+.shelf-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shelf-controls{display:flex;align-items:center;gap:8px}
+.shelf-btn{width:44px;height:44px;border-radius:999px;border:0;background:rgba(255,255,255,.12);color:#fff}
+.dock{position:fixed;left:14px;right:14px;bottom:12px;max-width:520px;margin:0 auto;display:flex;gap:4px;padding:6px;border-radius:999px;background:rgba(8,28,42,.88);z-index:30}
+.dock-btn{flex:1 1 0;min-height:54px;border:0;border-radius:999px;background:none;color:#fff;font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.reader{position:fixed;left:0;right:0;bottom:0;max-height:92dvh;overflow-y:auto;overflow-x:clip;background:#0a2436;border-radius:28px 28px 0 0;padding:14px 20px 36px;z-index:21;overflow-wrap:anywhere}
+.reader-backdrop{position:fixed;inset:0;background:rgba(2,10,18,.66);z-index:20}
+.app-version{color:rgba(255,255,255,.55);font-size:12px;margin:26px 0 0}
 </style>
-<link rel="stylesheet" href="./style.css?v=2.1">
+<link rel="stylesheet" href="./style.css?v=3.0">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="shell" id="shell">
 
-  <!-- Pulley menu ala Sailfish OS: tarik dari atas, sorotan mengikuti
-       tarikan, lepas untuk menjalankan. Ketuk pegangan untuk membuka. -->
-  <div class="pulley" id="pulley">
-    <div class="pulley-menu" id="pulley-menu" role="menu" aria-label="Menu utama">
-      <button id="refresh" class="pulley-item" type="button" role="menuitem">
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Muat ulang</span>
-      </button>
-      <button id="locate-btn" class="pulley-item" type="button" role="menuitem">
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span>Ikuti lokasiku</span>
-      </button>
-      <button id="manual-btn" class="pulley-item" type="button" role="menuitem">
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.2-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.8 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="10.6" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span>Wilayah manual</span>
-      </button>
-      <button id="notify-btn" class="pulley-item" type="button" role="menuitem">
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 3.2H4.4L6 16Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <span>Notifikasi peringatan</span>
-      </button>
-      <button id="settings-open-btn" class="pulley-item" type="button" role="menuitem">
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h4M12 16h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="16" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span>Pengaturan wilayah</span>
+  <header class="hero">
+    <div class="hero-top">
+      <p class="eyebrow" id="eyebrow">Memuat wilayah…</p>
+      <button id="refresh" class="icon-btn" type="button" aria-label="Muat ulang berita">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
-    <button class="pulley-handle" id="pulley-handle" type="button" aria-expanded="false" aria-controls="pulley-menu">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Tarik untuk menu</span>
-    </button>
-  </div>
-
-  <header class="page-head">
-    <p class="eyebrow" id="eyebrow">Memuat wilayah…</p>
-    <h1>Teman<br>Saenghwal</h1>
+    <h1>Teman Saenghwal</h1>
     <p class="place-title" id="place-title">Hari ini di sekitarmu</p>
     <p class="meaning" lang="ko">생활 · kehidupan sehari-hari</p>
     <p class="sub" id="hero-sub">Berita sekitar tempat tinggalmu, diterjemahkan dari Bahasa Korea.</p>
     <div class="hero-meta">
-      <span id="clock">--:--</span>
-      <span id="today"></span>
-      <span id="net-badge" class="badge">Memuat…</span>
+      <span class="meta-pill" id="clock">--:--</span>
+      <span class="meta-pill" id="today"></span>
+      <span id="net-badge" class="badge meta-pill">Memuat…</span>
     </div>
     <section class="weather" aria-label="Cuaca hari ini">
-      <div>
+      <div class="weather-text">
         <p class="weather-place" id="weather-place">Cuaca wilayahmu</p>
         <p class="weather-main"><span id="w-temp">—°C</span> <span id="w-desc">memuat cuaca…</span></p>
         <p id="w-detail" class="weather-detail">Sumber: Open-Meteo</p>
       </div>
-      <svg class="weather-icon" width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7 20h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 14 3.2 3.2 0 0 0 7 20Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      <svg class="weather-icon" width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 20h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 14 3.2 3.2 0 0 0 7 20Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
     </section>
-    <p id="location-status" class="location-status" role="status">Tarik menu dari atas lalu ketuk “Ikuti lokasiku” bila sedang bepergian, atau pakai wilayah manual dari pengaturan.</p>
+    <div class="mode-segment" role="group" aria-label="Mode wilayah">
+      <button id="locate-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Ikuti lokasiku</span>
+      </button>
+      <button id="manual-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.2-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.8 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10.6" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Wilayah manual</span>
+      </button>
+    </div>
+    <div class="action-row">
+      <button id="notify-btn" class="action-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 3.2H4.4L6 16Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Notifikasi peringatan</span>
+      </button>
+      <button id="settings-open-btn" class="action-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h4M12 16h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Pengaturan wilayah</span>
+      </button>
+    </div>
+    <p id="location-status" class="location-status" role="status">Ketuk “Ikuti lokasiku” bila sedang bepergian, atau pakai wilayah manual dari pengaturan.</p>
   </header>
 
   <section id="alert-zone" class="alert-zone" aria-label="Peringatan darurat" hidden></section>
 
   <section class="paste-alert" aria-label="Terjemahkan peringatan darurat">
-    <h2><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Terjemahkan peringatan darurat</h2>
+    <h2><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Terjemahkan peringatan darurat</h2>
     <p class="paste-alert-note">Peringatan 재난문자 yang berbunyi walau HP silent itu Cell Broadcast pemerintah — aplikasi web tidak bisa membacanya langsung. Buka aplikasi Pesan, salin teks peringatannya, lalu tempel di sini untuk diterjemahkan dan diringkas intinya.</p>
     <label class="paste-alert-label" for="paste-alert-input">Teks peringatan dari aplikasi Pesan</label>
     <textarea id="paste-alert-input" rows="5" placeholder="Tempel di sini, contoh: [음성군] 오늘 오후부터 많은 비가 예상됩니다…"></textarea>
@@ -106,19 +113,12 @@ svg{width:24px;height:24px;flex:0 0 auto}
     </div>
   </section>
 
-  <!-- Halaman wilayah ala Sailfish: geser horizontal atau ketuk nama
-       halaman; titik kecil menunjukkan halaman aktif. -->
-  <div class="page-nav">
-    <nav class="tabs" aria-label="Halaman wilayah">
-      <button type="button" data-region="semua" class="tab active">Semua</button>
-      <button type="button" data-region="wilayah1" class="tab">Daeso hari ini</button>
-      <button type="button" data-region="wilayah2" class="tab">Eumseong hari ini</button>
-      <button type="button" data-region="wilayah3" class="tab">Geumwang hari ini</button>
-    </nav>
-    <div class="page-dots" id="page-dots" aria-hidden="true">
-      <span class="page-dot active"></span><span class="page-dot"></span><span class="page-dot"></span><span class="page-dot"></span>
-    </div>
-  </div>
+  <nav class="tabs" aria-label="Wilayah">
+    <button type="button" data-region="semua" class="tab active">Semua</button>
+    <button type="button" data-region="wilayah1" class="tab">Daeso hari ini</button>
+    <button type="button" data-region="wilayah2" class="tab">Eumseong hari ini</button>
+    <button type="button" data-region="wilayah3" class="tab">Geumwang hari ini</button>
+  </nav>
 
   <nav class="chips" aria-label="Kategori">
     <button type="button" data-cat="semua" class="chip active">Semua</button>
@@ -134,11 +134,23 @@ svg{width:24px;height:24px;flex:0 0 auto}
   </nav>
 
   <p id="status" class="status" role="status">Mengambil berita terbaru…</p>
-  <main id="list" class="list" aria-live="polite"></main>
+  <div class="shelf-head">
+    <span class="shelf-title">Geser kartu berita</span>
+    <div class="shelf-controls">
+      <span class="shelf-counter" id="shelf-counter" aria-live="polite"></span>
+      <button id="shelf-prev" class="shelf-btn" type="button" aria-label="Kartu sebelumnya">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="shelf-next" class="shelf-btn" type="button" aria-label="Kartu berikutnya">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <main id="list" class="list" aria-live="polite" aria-label="Carousel kartu berita, geser menyamping"></main>
 
   <details class="settings" id="settings-panel">
     <summary>Pengaturan wilayah</summary>
-    <p class="settings-note">Wilayah manual tetap ada sebagai pilihan. Ganti label Indonesia dan nama Korea tiga wilayahmu, lalu simpan untuk memakai mode manual. Wilayah 2 adalah kabupaten/kota induk, dipakai untuk kueri berita keselamatan, sipil, dan peringatan darurat. Bila sedang bepergian, tarik menu dari atas dan ketuk “Ikuti lokasiku”; wilayah manualmu tidak terhapus.</p>
+    <p class="settings-note">Wilayah manual tetap ada sebagai pilihan. Ganti label Indonesia dan nama Korea tiga wilayahmu, lalu simpan untuk memakai mode manual. Wilayah 2 adalah kabupaten/kota induk, dipakai untuk kueri berita keselamatan, sipil, dan peringatan darurat. Bila sedang bepergian, ketuk “Ikuti lokasiku”; wilayah manualmu tidak terhapus.</p>
     <div class="region-grid">
       <fieldset>
         <legend>Wilayah 1 · tempat tinggal</legend>
@@ -178,29 +190,49 @@ svg{width:24px;height:24px;flex:0 0 auto}
   <details class="sources">
     <summary>Sumber, terjemahan, dan batasannya</summary>
     <div id="source-status"></div>
-    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda) lewat proksi publik gratis berlapis: rss2json, AllOrigins, corsproxy.io, Codetabs, lalu cors.lol. Hasil tiap feed disimpan di cache HP; feed yang gagal memakai hasil terakhirnya dan muat awal memakai cache segar, jadi satu proksi yang kena batas tidak mengosongkan semua kategori. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
-    <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca intinya di dalam aplikasi: aplikasi mengambil beberapa paragraf awal artikel (jalur pembaca teks r.jina.ai, cadangan proksi) dan menerjemahkannya; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan yang tampil hanya judul plus ringkasan RSS. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
+    <p>Berita diambil dari Google News RSS sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia, negara lain menyesuaikan. Dua kategori nasional tidak terikat wilayah GPS/manual dan tampil juga di tab Semua: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda) lewat proksi publik gratis berlapis: rss2json, AllOrigins, corsproxy.io, Codetabs, lalu cors.lol. Hasil tiap feed disimpan di cache HP; feed yang gagal memakai hasil terakhirnya dan muat awal memakai cache segar, jadi satu proksi yang kena batas tidak mengosongkan semua kategori. Cuaca dan pencarian tempat dari Open-Meteo. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
+    <p>Judul diterjemahkan mesin tanpa kunci secara berlapis: Google Translate, lalu MyMemory (kuota anonim terbatas per hari), Lingva, dan LibreTranslate publik. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel beberapa paragraf yang diambil (jalur pembaca teks r.jina.ai, cadangan proksi) dan diterjemahkan per potongan kalimat agar tidak terpotong pendek; bila isi artikel tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami. Untuk peringatan yang sudah masuk ke HP-mu, salin teksnya dari aplikasi Pesan dan tempel di kotak “Terjemahkan peringatan darurat” di atas: terjemahan penuhnya memakai rantai terjemahan yang sama, intinya (bahaya apa, di mana, kapan, harus apa) diekstrak dari kata kunci Korea/Jepang/Inggris di teks itu, dan teks tempelanmu tidak disimpan aplikasi.</p>
-    <p>Teman Saenghwal v2.1 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v3.0 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v2.1</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v3.0</p>
 </div>
+
+<nav class="dock" aria-label="Navigasi cepat">
+  <button id="dock-refresh" class="dock-btn" type="button">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Muat ulang</span>
+  </button>
+  <button id="dock-locate" class="dock-btn" type="button">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <span>Lokasiku</span>
+  </button>
+  <button id="dock-alert" class="dock-btn" type="button">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <span>Peringatan</span>
+  </button>
+  <button id="dock-settings" class="dock-btn" type="button">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h4M12 16h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    <span>Pengaturan</span>
+  </button>
+</nav>
 
 <div id="reader-backdrop" class="reader-backdrop" hidden></div>
 <section id="reader" class="reader" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
+  <div class="reader-grabber" aria-hidden="true"></div>
   <div class="reader-head">
     <div class="card-top" id="reader-tags"></div>
     <button id="reader-close" class="reader-close" type="button" aria-label="Tutup lembar baca">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     </button>
   </div>
   <h2 id="reader-title"></h2>
   <p class="original" id="reader-original" lang="ko"></p>
   <p class="reader-meta" id="reader-meta"></p>
-  <p class="summary" id="reader-summary"></p>
   <div id="reader-inti-wrap">
     <h3>Intinya</h3>
     <ul class="reader-inti" id="reader-inti"></ul>
+    <h3 id="reader-article-heading">Isi terperinci</h3>
     <p class="reader-desc" id="reader-article"></p>
     <p class="reader-desc-status" id="reader-article-status"></p>
   </div>
@@ -222,6 +254,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=2.1"></script>
+<script src="./app.js?v=3.0"></script>
 </body>
 </html>

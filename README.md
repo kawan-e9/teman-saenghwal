@@ -241,3 +241,44 @@ APK versionCode 3.
   tipografi lebih tipis, sorotan baris saat disentuh.
 - Judul wilayah mengikuti lokasi aktif: mode GPS mengikuti kota saat ini,
   mode manual mengikuti wilayah pertama. Nama aplikasi tetap Teman Saenghwal.
+
+## v3.0 — gabungan bodi Kawan E9, kartu geser Apple, ambience Sailfish
+
+Vonis lapangan Wahyu: UI Sailfish murni tidak cocok, tampilan bertumpuk,
+swipe kembali malah keluar aplikasi, judul lembar baca kepotong kanan,
+terjemahan terlalu singkat, dan berita PMI melenceng (Bank Sentral Korea
+borong emas). v3.0 menggabungkan tiga arah:
+
+- **Bodi Kawan E9:** wadah max-w-5xl padding rapat, kartu liquid-glass
+  squircle 28px, sub-kaca 22px, hero kapsul gelap ala Dynamic Island,
+  tab-pill wilayah, chip kategori pil, segmented control mode lokasi,
+  dock bawah kaca (Muat ulang, Lokasiku, Peringatan, Pengaturan),
+  gerakan taktil scale .968. Pola diambil dari
+  `~/workspace/kawan-e9-repo/index.html`.
+- **Kartu geser ala Apple:** daftar berita menjadi carousel horizontal
+  apple-shelf seperti Kawan E9 — geser menyamping, scroll-snap mandatory
+  rapi di tengah, kartu besar 86vw (maks 420px) membulat 28px, kartu
+  berikutnya mengintip, penghitung kartu dan tombol sebelum/berikutnya.
+  Klik sesudah menggeser ditahan agar kartu tidak terbuka tanpa sengaja.
+- **Background Sailfish gelap:** ambience gradasi dalam, pijar aksen
+  mengikuti jam dan cuaca (kanvas langit), bernapas pelan. Yang dibuang
+  hanya pulley menu dan geser-halaman Sailfish.
+- **Kembali aman:** lembar baca bawah dan panel pengaturan masuk tumpukan
+  history state; tombol/gestur kembali menutup yang sedang terbuka,
+  bukan keluar aplikasi. Lembar baca juga bisa ditutup tombol X, latar,
+  atau Escape.
+- **Tidak kepotong:** tidak ada overflow horizontal di 360/412px, semua
+  teks membungkus (`overflow-wrap:anywhere`, `overflow-x:clip`).
+- **Terjemahan diperinci:** isi artikel sampai 10 paragraf diterjemahkan
+  utuh, teks panjang dipecah per kalimat maks ~420 karakter dan semua
+  potongan diterjemahkan (sebelumnya paragraf dipotong 500 karakter dan
+  MyMemory 160 karakter). Lembar baca tanpa pengulangan: judul sekali,
+  inti ringkas (di mana, kapan, sumber, kata kunci), isi terperinci;
+  ringkasan RSS hanya bila isi artikel gagal terambil.
+- **PMI disaring:** kueri frasa persis plus saringan relevansi di aplikasi
+  — hasil wajib soal pekerja migran Indonesia di Korea, yang hanya
+  menyebut Korea dibuang, termasuk dari cache lama. Kategori Visa
+  disaring serupa.
+
+Versi 3.0, cache service worker `teman-saenghwal-v12`, aset `?v=3.0`,
+APK versionCode 5 (build-apk.sh diperbarui, APK dibangun agen utama).
