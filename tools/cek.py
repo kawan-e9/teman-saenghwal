@@ -101,7 +101,7 @@ for marker in ["고용허가제", "E-9 비자", "E-7 비자", "외국인 근로�
     if marker not in app:
         problems.append(f"penanda kategori nasional hilang di app.js: {marker}")
 for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.translated.net",
-               "openReader", "APP_VERSION = '4.2'",
+               "openReader", "APP_VERSION = '4.3'",
                "navigator.geolocation", "api.bigdatacloud.net/data/reverse-geocode-client",
                "nominatim.openstreetmap.org/reverse", "useMyLocation", "useManualMode",
                "재난문자", "긴급재난", "호우경보", "앰버",
@@ -112,12 +112,12 @@ for marker in ["translate.googleapis.com/translate_a/single", "api.mymemory.tran
                "version-pill"]:
     if marker not in app:
         problems.append(f"penanda hilang di app.js: {marker}")
-if "v4.2" not in html:
-    problems.append("versi v4.2 tidak tampil di index.html")
+if "v4.3" not in html:
+    problems.append("versi v4.3 tidak tampil di index.html")
 if "Cell Broadcast" not in html:
     problems.append("penjelasan batasan Cell Broadcast tidak ada di index.html")
-if "teman-saenghwal-v24" not in sw:
-    problems.append("cache sw.js belum naik ke teman-saenghwal-v24")
+if "teman-saenghwal-v25" not in sw:
+    problems.append("cache sw.js belum naik ke teman-saenghwal-v25")
 if "network-first" not in sw.lower() and "Network-first" not in sw:
     problems.append("sw.js belum network-first untuk berkas inti; "
                     "index baru bisa tercampur style/app lama dari cache")
@@ -150,8 +150,8 @@ for cls in sorted(classes):
 for svg in re.findall(r"<svg[^>]*>", html):
     if "width=" not in svg or "height=" not in svg:
         problems.append(f"svg tanpa width/height: {svg[:80]}")
-if 'style.css?v=4.2' not in html or 'app.js?v=4.2' not in html:
-    problems.append("aset inti belum berversi ?v=4.2 di index.html")
+if 'style.css?v=4.3' not in html or 'app.js?v=4.3' not in html:
+    problems.append("aset inti belum berversi ?v=4.3 di index.html")
 if 'id="app-version"' not in html:
     problems.append("penanda versi kaki halaman hilang")
 if "controllerchange" not in app:
@@ -224,11 +224,11 @@ if 'loadUrl("file:' in main_java:
 manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.INTERNET" not in manifest_xml:
     problems.append("manifest APK tanpa izin INTERNET")
-if 'android:versionCode="18"' not in manifest_xml or 'android:versionName="4.2"' not in manifest_xml:
-    problems.append("manifest APK belum versionCode 18 / versionName 4.2")
+if 'android:versionCode="19"' not in manifest_xml or 'android:versionName="4.3"' not in manifest_xml:
+    problems.append("manifest APK belum versionCode 19 / versionName 4.3")
 build_sh = (ROOT / "build-apk.sh").read_text(encoding="utf-8")
-if "--version-code 18" not in build_sh or "Teman-Saenghwal-Baru-v4.2.apk" not in build_sh:
-    problems.append("build-apk.sh belum 4.2/versionCode 18")
+if "--version-code 19" not in build_sh or "Teman-Saenghwal-Baru-v4.3.apk" not in build_sh:
+    problems.append("build-apk.sh belum 4.3/versionCode 19")
 for marker in ["IS_APK", "APK native", "/proxy?url=", "lastAttemptAt",
                "lastAttemptFailed", "btn.hidden = true"]:
     if marker not in app:
@@ -275,7 +275,7 @@ if "Papago" not in html or "Naver News" not in html:
 # v3.3: origin APK tidak boleh kembali file:// lewat restoreState.
 if "webView.restoreState" in main_java:
     problems.append("MainActivity masih restoreState; halaman file:// lama bisa kembali")
-for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.2"]:
+for marker in ["readBody", "GZIPInputStream", "clearCache(true)", "TemanSaenghwalApp/4.3"]:
     if marker not in main_java:
         problems.append(f"penanda v3.3 hilang di MainActivity: {marker}")
 if 'id="version-pill"' not in html or 'id="diag-status"' not in html:
@@ -291,6 +291,25 @@ if node:
 else:
     print("catatan: node tidak ada, sintaks JS tidak diperiksa")
 
+# v4.3: izin yang dinyatakan manifest wajib benar-benar dipakai kode.
+manifest_xml = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+java_all = main_java + "".join(
+    f.read_text(encoding="utf-8")
+    for f in (ROOT / "app/src/main/java/com/wahyurizki/temansaenghwal").glob("*.java"))
+for perm, marker in [("RECEIVE_BOOT_COMPLETED", "BootReceiver"),
+                     ("POST_NOTIFICATIONS", "maybeNotifySevere"),
+                     ("WRITE_EXTERNAL_STORAGE", "saveToDownloads")]:
+    if perm not in manifest_xml:
+        problems.append(f"izin hilang dari manifest: {perm}")
+    if marker not in java_all:
+        problems.append(f"izin {perm} tanpa pemakai: {marker}")
+for marker in ["WidgetRefreshJob", "scheduleRefresh", "setPeriodic",
+               "api.open-meteo.com", "maybeShowPermissionGuide",
+               "ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS"]:
+    if marker not in java_all:
+        problems.append(f"fitur v4.3 hilang: {marker}")
+if 'android:versionCode="19"' not in manifest_xml or 'android:versionName="4.3"' not in manifest_xml:
+    problems.append("manifest bukan versionCode 19 / versionName 4.3")
 if problems:
     print("TIDAK LOLOS:")
     for p in problems:
@@ -471,8 +490,8 @@ for old in ["id.teman.saenghwal", "package id.teman"]:
         problems.append(f"package lama masih aktif: {old}")
 if 'find "$APP/java/com/wahyurizki/temansaenghwal" -name ' not in build_sh:
     problems.append("build-apk.sh belum mengompilasi semua Java package aktif (MainActivity + widget)")
-if '--version-name "4.2"' not in build_sh:
-    problems.append('build-apk.sh belum --version-name "4.2"')
+if '--version-name "4.3"' not in build_sh:
+    problems.append('build-apk.sh belum --version-name "4.3"')
 for marker in ["weatherMatchesRegion", "pendingWeatherSelection", "weatherSeq",
                "resetWeatherDisplay", "forLabel", "forKo",
                "activeRegionSignature", "activeRegionDescription",
@@ -571,4 +590,4 @@ if problems:
     for p in problems:
         print(" -", p)
     sys.exit(1)
-print("LOLOS v4.2 — widget layar utama native, data wilayah aktif/cuaca/judul teratas.")
+print("LOLOS v4.3 — refresh widget latar, notifikasi cuaca buruk, panduan izin.")

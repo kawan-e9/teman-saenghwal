@@ -2,12 +2,15 @@ package com.wahyurizki.temansaenghwal;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -15,6 +18,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Message;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
@@ -95,9 +99,11 @@ import java.util.zip.GZIPInputStream;
  * (batchexecute Fbv4je dengan token data-n-a-* dari halamannya)
  * menjadi URL media asli.
  * v4.2: widget layar utama native (SaenghwalWidgetProvider).
- * Aplikasi meneruskan wilayah aktif, cuaca, judul teratas, dan jam
- * pembaruan lewat Bridge.updateWidget ke SharedPreferences; widget
- * membaca simpanan terakhir dan ketukannya membuka aplikasi ini.
+ * v4.3: cuaca widget disegarkan di latar (WidgetRefreshJob,
+ * JobScheduler 30 menit + RECEIVE_BOOT_COMPLETED), notifikasi hanya
+ * cuaca buruk (POST_NOTIFICATIONS), dialog panduan izin/baterai
+ * sekali tampil. Aplikasi meneruskan wilayah aktif, cuaca, judul
+ * teratas, jam pembaruan, dan koordinat lewat Bridge.updateWidget.
  * Data tersimpan tetap di perangkat (WebView localStorage).
  * "Ikuti lokasiku" memakai geolocation WebView dengan izin lokasi Android.
  */
@@ -105,6 +111,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_WRITE_STORAGE = 1002;
     private static final int REQ_LOCATION = 1003;
+    private static final int REQ_NOTIFICATIONS = 1004;
     static final String ASSET_HOST = "appassets.androidplatform.net";
     static final String BASE_URL = "https://" + ASSET_HOST + "/assets/index.html";
     private WebView webView;
@@ -145,7 +152,7 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/4.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " TemanSaenghwalApp/4.3");
 
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
@@ -269,6 +276,8 @@ public class MainActivity extends Activity {
            WebView, jadi selalu mulai dari origin appassets yang benar. */
         webView.clearCache(true);
         webView.loadUrl(BASE_URL);
+        SaenghwalWidgetProvider.scheduleRefresh(this);
+        maybeShowPermissionGuide();
     }
 
 
@@ -708,6 +717,83 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * Panduan izin sekali tampil (v4.3): menjelaskan izin yang benar
+     * dipakai dan jalan membuka pengaturan baterai agar refresh widget
+     * latar tidak dibunuh penghemat baterai. Tidak meminta izin lokasi
+     * di sini — lokasi hanya diminta saat "Ikuti lokasiku" dipakai.
+     */
+    private void maybeShowPermissionGuide() {
+        SharedPreferences prefs = getSharedPreferences(
+                SaenghwalWidgetProvider.PREFS, Context.MODE_PRIVATE);
+        if (prefs.getBoolean("panduan_izin_v43", false)) return;
+        prefs.edit().putBoolean("panduan_izin_v43", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Widget & izin Teman Saenghwal")
+                .setMessage("Cuaca di widget sekarang disegarkan otomatis "
+                        + "di latar sekitar tiap 30 menit untuk wilayah "
+                        + "aktifmu, juga sesudah HP menyala ulang.\n\n"
+                        + "• Notifikasi hanya untuk cuaca buruk (hujan/salju "
+                        + "lebat, badai petir), bukan promosi.\n"
+                        + "• Lokasi hanya dipakai saat kamu menekan "
+                        + "\"Ikuti lokasiku\".\n"
+                        + "• Agar refresh latar tidak dibunuh penghemat "
+                        + "baterai, izinkan Teman Saenghwal berjalan di "
+                        + "latar di Pengaturan baterai.")
+                .setPositiveButton("Izinkan notifikasi",
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                requestNotificationPermission();
+                            }
+                        })
+                .setNeutralButton("Pengaturan baterai",
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                openBatterySettings();
+                            }
+                        })
+                .setNegativeButton("Nanti", null)
+                .show();
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) {
+            toast("Notifikasi cuaca buruk sudah aktif di Android ini");
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            toast("Notifikasi cuaca buruk sudah diizinkan");
+            return;
+        }
+        requestPermissions(new String[]{
+                Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+    }
+
+    private void openBatterySettings() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+            toast("Teman Saenghwal sudah bebas penghemat baterai");
+            return;
+        }
+        try {
+            startActivity(new Intent(
+                    android.provider.Settings
+                            .ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(
+                        android.provider.Settings
+                                .ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) {
+                toast("Buka Pengaturan > Baterai secara manual ya");
+            }
+        }
+    }
+
     private boolean hasLocationPermission() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                         == PackageManager.PERMISSION_GRANTED
@@ -987,13 +1073,15 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** Data widget layar utama dari aplikasi (v4.2). */
+        /** Data widget layar utama dari aplikasi (v4.3: + koordinat
+         *  wilayah aktif untuk refresh cuaca latar). */
         @JavascriptInterface
         public void updateWidget(String region, String weather,
-                                 String headline, double updatedAt) {
+                                 String headline, double updatedAt,
+                                 double lat, double lon) {
             SaenghwalWidgetProvider.saveAndUpdate(
                     MainActivity.this, region, weather, headline,
-                    (long) updatedAt);
+                    (long) updatedAt, lat, lon);
         }
 
         @JavascriptInterface

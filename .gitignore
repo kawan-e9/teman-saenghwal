@@ -1,0 +1,8 @@
+build/
+dist/
+app/src/main/assets/
+icon-192.png
+icon-512.png
+app/src/main/res/mipmap-*/
+*.keystore
+.keystore-password

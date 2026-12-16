@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.wahyurizki.temansaenghwal"
-    android:versionCode="18"
-    android:versionName="4.2">
+    android:versionCode="19"
+    android:versionName="4.3">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -13,9 +13,16 @@
     <!-- "Ikuti lokasiku": GPS untuk berita sekitar lokasi saat ini. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Hanya fallback simpan unduhan di Android 9 ke bawah
+         (MainActivity.saveToDownloads); Android 10+ memakai MediaStore. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <!-- Pasang lagi jadwal refresh widget sesudah HP menyala ulang. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Notifikasi cuaca buruk dari refresh widget latar (Android 13+);
+         diminta lewat dialog panduan, tidak pernah untuk promosi. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature
         android:name="android.hardware.location.gps"
@@ -43,9 +50,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Widget layar utama v4.2: terdeteksi di daftar widget
-             sesudah APK terinstal. Data diteruskan aplikasi lewat
-             jembatan native ke SharedPreferences. -->
+        <!-- Widget layar utama: terdeteksi di daftar widget sesudah APK
+             terinstal. Cuaca disegarkan di latar oleh WidgetRefreshJob. -->
         <receiver
             android:name=".SaenghwalWidgetProvider"
             android:exported="false"
@@ -56,6 +62,22 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_saenghwal_info" />
+        </receiver>
+
+        <!-- Refresh cuaca widget di latar, JobScheduler berkala 30 menit. -->
+        <service
+            android:name=".WidgetRefreshJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Sesudah boot / aplikasi diperbarui: pasang lagi jadwalnya. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>

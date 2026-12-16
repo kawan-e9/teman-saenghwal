@@ -3,21 +3,23 @@
 # aapt2 (resources+assets) -> javac -> d8 (dex) -> zipalign -> apksigner
 set -euo pipefail
 
-ROOT="$HOME/workspace/teman-saenghwal"
-TOOLCHAIN_ROOT="$HOME/workspace/japan-winter-app"
-TOOLCHAIN="$TOOLCHAIN_ROOT/toolchain"
-export JAVA_HOME="$TOOLCHAIN/jdk"
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+# Toolchain yang benar-benar ada di mesin ini (sama dengan Bus Radar).
+TOOLCHAIN_ROOT="${TOOLCHAIN_ROOT:-$HOME/workspace/.build-kawan}"
+export JAVA_HOME="$TOOLCHAIN_ROOT/jdk"
 export PATH="$JAVA_HOME/bin:$PATH"
-SDK="$TOOLCHAIN/android-sdk"
-BT="$SDK/build-tools/34.0.0"
-ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+BT="$TOOLCHAIN_ROOT/bt/android-15"
+ANDROID_JAR="$TOOLCHAIN_ROOT/plat/android-35/android.jar"
 APP="$ROOT/app/src/main"
 BUILD="$ROOT/build"
 OUT_DIR="$ROOT/dist"
 mkdir -p "$BUILD" "$OUT_DIR"
 
 # Always ship the latest fixed HTML + PWA companions inside the APK
-# Package aktif com.wahyurizki.temansaenghwal (Teman Saenghwal Baru) v4.2 + widget layar utama
+# Package aktif com.wahyurizki.temansaenghwal (Teman Saenghwal Baru) v4.3
+# Ikon PNG tidak disimpan di repo: dibuat dari icon.svg tiap build.
+python3 "$ROOT/tools/buat-ikon.py"
+mkdir -p "$APP/assets"
 cp "$ROOT/index.html" "$ROOT/style.css" "$ROOT/app.js" "$ROOT/manifest.json" "$ROOT/sw.js" "$ROOT/icon.svg" "$ROOT/icon-192.png" "$ROOT/icon-512.png" "$APP/assets/"
 
 echo "== aapt2 compile resources =="
@@ -35,8 +37,8 @@ echo "== aapt2 link =="
   --java "$BUILD/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 18 \
-  --version-name "4.2" \
+  --version-code 19 \
+  --version-name "4.3" \
   --auto-add-overlay
 
 echo "== javac =="
@@ -69,27 +71,22 @@ echo "== zipalign =="
 "$BT/zipalign" -c -p 4 "$BUILD/aligned.apk" && echo "zipalign OK"
 
 echo "== signing key =="
-KEYSTORE="$ROOT/teman-saenghwal-release.keystore"
-KEYPASS_FILE="$ROOT/.keystore-password"
-if [ ! -f "$KEYSTORE" ]; then
-  if [ ! -f "$KEYPASS_FILE" ]; then
-    python3 -c "import secrets,string; print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(24)))" > "$KEYPASS_FILE"
-    chmod 600 "$KEYPASS_FILE"
-  fi
-  keytool -genkeypair -v \
-    -keystore "$KEYSTORE" \
-    -alias temansaenghwal \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$(cat "$KEYPASS_FILE")" \
-    -keypass "$(cat "$KEYPASS_FILE")" \
-    -dname "CN=Teman Saenghwal, O=Wahyu Rizki, C=ID"
+# Kunci tetap Muse yang sama dengan Eumseong Bus Radar (keputusan
+# pengguna 2026-12-16) agar revisi berikutnya tinggal ditimpa tanpa
+# uninstall. Sekali ini saja aplikasi lama (kunci lain) mungkin perlu
+# di-uninstall dulu; data localStorage ikut terhapus.
+KEYSTORE="${KEYSTORE:-$HOME/workspace/github-update/eumseongbusradar/eumseong-bus-release.keystore}"
+KEYPASS_FILE="${KEYPASS_FILE:-$HOME/workspace/github-update/eumseongbusradar/.keystore-password}"
+if [ ! -f "$KEYSTORE" ] || [ ! -f "$KEYPASS_FILE" ]; then
+  echo "Keystore tetap Muse tidak ditemukan: $KEYSTORE" >&2
+  exit 1
 fi
 
-FINAL="$OUT_DIR/Teman-Saenghwal-Baru-v4.2.apk"
+FINAL="$OUT_DIR/Teman-Saenghwal-Baru-v4.3.apk"
 echo "== apksigner sign =="
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-key-alias temansaenghwal \
+  --ks-key-alias eumseongbus \
   --ks-pass "pass:$(cat "$KEYPASS_FILE")" \
   --key-pass "pass:$(cat "$KEYPASS_FILE")" \
   --out "$FINAL" \

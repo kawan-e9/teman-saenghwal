@@ -1,5 +1,5 @@
 'use strict';
-/* Teman Saenghwal v4.2 — 생활, kehidupan sehari-hari.
+/* Teman Saenghwal v4.3 — 생활, kehidupan sehari-hari.
    Gabungan atas vonis Wahyu: bodi mengikuti Kawan E9 (liquid-glass
    squircle, tab-pill, chip pil, dock bawah kaca), kartu berita carousel
    horizontal ala web Apple (apple-shelf, snap rapi), background ambience
@@ -31,7 +31,7 @@
    berbunyi walau HP silent; aplikasi web tidak punya akses ke jalur itu.
    Cuaca dan geocoding: Open-Meteo. Semua tanpa kunci API. */
 (function () {
-  var APP_VERSION = '4.2';
+  var APP_VERSION = '4.3';
   /* v3.3, akar bug berita kosong di APK sesudah update: WebView bisa
      memulihkan halaman lama file:///android_asset/index.html dari
      savedInstanceState APK sebelumnya. Asetnya memang baru, tetapi
@@ -1758,7 +1758,7 @@
     pushWidgetData();
   }
 
-  /* ---------- Widget layar utama Android (v4.2) ----------
+  /* ---------- Widget layar utama Android (v4.3) ----------
      APK punya widget native yang terdeteksi di daftar widget HP.
      Aplikasi meneruskan wilayah aktif, cuaca sekarang, judul berita
      teratas, dan jam pembaruan lewat jembatan native ke
@@ -1808,7 +1808,11 @@
       if (isFinite(ms) && ms > updatedAt) updatedAt = ms;
     });
     return { region: names.join(' · '), weather: weather,
-             headline: headline, updatedAt: updatedAt };
+             headline: headline, updatedAt: updatedAt,
+             /* Koordinat wilayah aktif untuk refresh cuaca widget di
+                latar (v4.3); 999 = belum sah, job latar diam. */
+             lat: validCoord(active.lat, active.lon) ? active.lat : 999,
+             lon: validCoord(active.lat, active.lon) ? active.lon : 999 };
   }
   function pushWidgetData() {
     if (!HAS_BRIDGE || !window.AndroidBridge ||
@@ -1819,7 +1823,7 @@
     lastWidgetPayload = key;
     try {
       window.AndroidBridge.updateWidget(payload.region, payload.weather,
-        payload.headline, payload.updatedAt);
+        payload.headline, payload.updatedAt, payload.lat, payload.lon);
     } catch (e) { lastWidgetPayload = ''; }
   }
   function ensureWeatherCoords(w0, seq) {

@@ -54,7 +54,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
 .active-region-status{display:block;margin:8px 0 0;padding:8px 11px;border-radius:999px;background:rgba(53,208,186,.14);border:1px solid rgba(53,208,186,.32);color:#d9fff8;font-size:12.5px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
 .filter-note{margin:6px 4px 0;color:rgba(255,255,255,.62);font-size:12px;line-height:1.45}
 </style>
-<link rel="stylesheet" href="./style.css?v=4.2">
+<link rel="stylesheet" href="./style.css?v=4.3">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -76,7 +76,7 @@ svg{width:24px;height:24px;flex:0 0 auto}
       <span class="meta-pill" id="clock">--:--</span>
       <span class="meta-pill" id="today"></span>
       <span id="net-badge" class="badge meta-pill">Memuat…</span>
-      <span class="meta-pill version-pill" id="version-pill">v4.2</span>
+      <span class="meta-pill version-pill" id="version-pill">v4.3</span>
     </div>
     <section class="weather" aria-label="Cuaca hari ini">
       <div class="weather-text">
@@ -204,9 +204,9 @@ svg{width:24px;height:24px;flex:0 0 auto}
     <p>Berita diambil dari <strong>Google News RSS dan Naver News</strong> sesuai wilayah aktif: mode manual memakai nama Korea wilayahmu di pengaturan, mode “Ikuti lokasiku” memakai GPS browser dan nama wilayah hasil reverse geocoding tanpa kunci (BigDataCloud, cadangan Nominatim/OpenStreetMap), lalu edisi dan bahasa berita mengikuti negara — Korea berbahasa Korea, Jepang berbahasa Jepang, Indonesia berbahasa Indonesia tanpa diterjemahkan, negara lain memakai edisi dan bahasa setempat sejauh dikenal lalu diterjemahkan ke Bahasa Indonesia. Berita Naver ditambahkan untuk wilayah aktif, keselamatan, dan cuaca (profil Korea) serta kategori nasional Korea; kategori Cuaca &amp; peringatan punya feed khusus wilayah induk dan wilayah luas, dan batas 100 kartu mencadangkan tempat per kategori agar berita PMI/cuaca yang lebih jarang tidak terpotong berita lokal hari ini; hasil Google dan Naver digabung, judul yang mirip didedupe, dan tiap kartu ditandai sumbernya Google atau Naver. Dua kategori nasional Korea hanya tampil saat wilayah aktif Korea atau mode manual Korea, tidak dipaksa saat di Jepang/negara lain: <strong>Visa E-9 &amp; Orang Asing</strong> (고용허가제, visa E-9/E-7, pekerja asing resmi terutama manufaktur dan kunjungan kerja, 14 hari terakhir, diterjemahkan dari Bahasa Korea) dan <strong>PMI di Korea</strong> (pekerja migran Indonesia di Korea dari media Korea yang diterjemahkan dan media Indonesia edisi Indonesia yang judulnya tidak diterjemahkan; hasil disaring lagi agar benar-benar soal pekerja migran, bukan sekadar menyebut Korea). Feed diambil berurutan menurut prioritas (peringatan dan wilayah tempat tinggal dulu, maksimal dua bersamaan dengan jeda). Di APK, berita Google dan Naver diambil native oleh aplikasi (tanpa proksi); di web lewat proksi publik gratis yang diuji hidup: RSS Google lewat corsproxy.link/corsproxy.net (rss2json cadangan), Naver lewat cors.tools/proxy.cors.dev, diadu berjenjang dan hasil parsial langsung tampil — proksi itu tetap bisa kena batas, dan feed yang gagal memakai hasil terakhirnya dari cache HP, jadi daftar tidak kosong total selama ada satu feed yang berhasil. Cuaca dan pencarian tempat dari Open-Meteo: kondisi saat ini (kode cuaca, tutupan awan, hujan/salju, angin dan hembusannya, matahari terbit/terbenam) diambil ulang tiap sekitar 10 menit, saat aplikasi kembali terlihat, saat lokasi/wilayah berubah, dan saat muat ulang manual; jam pembaruannya tampil di kartu cuaca, dan background langit beranimasi mengikuti kondisi aktual itu (awan bergerak, hujan miring searah angin, salju melayang, kabut berlapis, kilat badai samar, matahari/bulan mengikuti jam). Cache cuaca lama hanya cadangan berlabel waktu, tidak menyamar live. Lokasi GPS hanya dipakai di HP-mu untuk menentukan wilayah dan cuaca, tidak disimpan di server aplikasi ini.</p>
     <p>Judul dan isi diterjemahkan mesin tanpa kunci dengan <strong>Papago (Naver) sebagai utama</strong>, lalu MyMemory (kuota anonim terbatas per hari), dan Google Translate hanya cadangan terakhir. Di APK, Papago diambil native oleh aplikasi; di web, Papago tidak mengizinkan panggilan langsung dari browser (tidak ada izin CORS), jadi panggilan yang sama dilewatkan proksi corsproxy.link yang terbukti mengizinkannya — web pun memakai Papago beneran. Tombol <strong>Terjemahkan isi lengkap (Papago)</strong> di lembar baca mengambil isi artikel dan menerjemahkannya per paragraf di dalam aplikasi, bukan judul saja. Kamus istilah resmi tetap memperbaiki nama lembaga yang sering keliru diterjemahkan mesin. Hasilnya disimpan di cache HP dan kartu diperbarui satu per satu begitu judulnya jadi. Ketuk kartu untuk membaca di dalam aplikasi: judul sekali, inti ringkas, lalu isi artikel terperinci yang diambil dari halaman media aslinya (di APK native, di web lewat proksi yang terbukti; tautan Google News dicarikan judul yang sama di Naver agar dapat tautan media langsung) dan diterjemahkan Papago per paragraf agar tidak terpotong pendek; bila isi artikel tetap tidak bisa diambil, itu dinyatakan apa adanya dan ringkasan RSS utuh yang tampil. Bila semua layanan terjemahan gagal, yang tampil adalah ringkasan kata kunci Bahasa Indonesia plus judul asli — bukan terjemahan karangan. Periksa tautan asli sebelum mengambil keputusan penting, terutama soal kebakaran dan keselamatan.</p>
     <p><strong>Peringatan darurat:</strong> kategori ini memantau berita peringatan resmi wilayahmu, misalnya 재난문자 dan 긴급재난 di Korea atau 緊急速報 dan 警報 di Jepang, menampilkannya menonjol di atas, dan — bila kamu memberi izin notifikasi — memberi notifikasi browser saat aplikasi terbuka. Aplikasi web ini <strong>tidak bisa menggantikan</strong> peringatan darurat seluler pemerintah yang berbunyi walau HP silent; bunyi itu Cell Broadcast dari operator dan pemerintah, di luar jangkauan aplikasi web mana pun. Aplikasi ini hanya merangkum dan menerjemahkan beritanya agar mudah kamu pahami.</p>
-    <p>Teman Saenghwal v4.2 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
+    <p>Teman Saenghwal v4.3 · 생활, kehidupan sehari-hari di mana pun kamu berada.</p>
   </details>
-  <p class="app-version" id="app-version">Teman Saenghwal v4.2</p>
+  <p class="app-version" id="app-version">Teman Saenghwal v4.3</p>
 </div>
 
 <nav class="dock" aria-label="Navigasi cepat">
@@ -273,6 +273,6 @@ svg{width:24px;height:24px;flex:0 0 auto}
 <script>
 setTimeout(function(){if(!window.TemanSaenghwal){var e=document.getElementById('script-fail');if(e)e.hidden=false;}},6000);
 </script>
-<script src="./app.js?v=4.2"></script>
+<script src="./app.js?v=4.3"></script>
 </body>
 </html>

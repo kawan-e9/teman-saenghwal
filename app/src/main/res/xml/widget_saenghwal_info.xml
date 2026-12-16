@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ukuran awal 4x2 sel, bisa diubah ukurannya mendatar dan tegak.
-     updatePeriodMillis 1800000 = 30 menit, batas minimum Android;
-     itu hanya menggambar ulang data tersimpan, data segar diteruskan
-     aplikasi setiap berita/cuaca/wilayah berubah. -->
+     updatePeriodMillis 1800000 = 30 menit menggambar ulang data
+     tersimpan; cuaca segar juga diambil di latar oleh
+     WidgetRefreshJob (JobScheduler) untuk koordinat wilayah aktif. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="180dp"
     android:minHeight="110dp"

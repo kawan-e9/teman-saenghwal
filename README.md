@@ -26,6 +26,36 @@ digabung dengan nama induk (mis. `음성군 대소읍`, `안산시 단원구`,
 `東京都 千代田区`) agar tidak tertukar wilayah bernama sama, dan kueri
 keselamatan/sipil/peringatan darurat memakai nama induk.
 
+## v4.3 — refresh widget latar, notifikasi cuaca buruk, panduan izin
+
+- Cuaca widget kini disegarkan **di latar** oleh `WidgetRefreshJob`
+  (JobScheduler berkala 30 menit, hanya saat ada jaringan) yang
+  mengambil Open-Meteo untuk koordinat wilayah aktif terakhir yang
+  diteruskan aplikasi. Judul berita tetap dari terakhir aplikasi
+  dibuka — tidak dikarang. Jadwal dipasang saat widget ditambah,
+  aplikasi dibuka, HP menyala ulang (`RECEIVE_BOOT_COMPLETED`), dan
+  aplikasi diperbarui; dicabut saat widget terakhir dilepas.
+- **Notifikasi hanya cuaca buruk** yang benar terdeteksi refresh
+  latar (hujan/salju lebat, badai petir), sekali per kode per hari,
+  izin `POST_NOTIFICATIONS` diminta lewat dialog panduan sekali
+  tampil yang juga menjelaskan izin lokasi dan jalan membuka
+  Pengaturan baterai agar refresh latar tidak dibunuh penghemat
+  baterai. Lokasi tetap hanya diminta saat "Ikuti lokasiku" dipakai.
+  `WRITE_EXTERNAL_STORAGE` (maks Android 9) dipertahankan karena
+  masih dipakai fallback simpan unduhan di Android lama; Android 10+
+  memakai MediaStore tanpa izin itu.
+- Build: `build-apk.sh` menunjuk toolchain yang ada
+  (`~/.build-kawan` di workspace), ikon PNG dibuat dari `icon.svg`
+  oleh `tools/buat-ikon.py`, dan APK ditandatangani kunci tetap Muse
+  yang sama dengan Eumseong Bus Radar. **Sekali ini saja** aplikasi
+  lama mungkin perlu di-uninstall dulu sebelum memasang v4.3 (kunci
+  tanda tangan berganti; data localStorage ikut terhapus, atur ulang
+  wilayah sesudahnya) — revisi berikutnya tinggal ditimpa.
+
+Versi 4.3, cache service worker `teman-saenghwal-v25`, aset `?v=4.3`,
+package `com.wahyurizki.temansaenghwal`, label Teman Saenghwal Baru,
+APK versionCode 19, hasil `Teman-Saenghwal-Baru-v4.3.apk`.
+
 ## v4.2 — widget layar utama Android
 
 APK sekarang punya **widget layar utama native** yang terdeteksi di
